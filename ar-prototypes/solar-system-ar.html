@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>NLCS Jeju Year 5 Solar System AR</title>
+<style>
+* {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+font-family: "Segoe UI", Arial, sans-serif;
+font-size: 18px;
+}
+body {
+background: #070b14;
+color: #ffffff;
+overflow: hidden;
+}
+#overlay {
+position: fixed;
+inset: 0;
+pointer-events: none;
+display: flex;
+flex-direction: column;
+justify-content: space-between;
+padding: 14px;
+z-index: 10;
+}
+.panel {
+background: rgba(10, 16, 30, 0.86);
+border: 2px solid rgba(130, 180, 255, 0.45);
+border-radius: 14px;
+padding: 12px 14px;
+pointer-events: auto;
+max-width: 100%;
+}
+.top-bar {
+display: flex;
+flex-wrap: wrap;
+gap: 10px;
+align-items: center;
+justify-content: space-between;
+}
+.badge {
+background: rgba(45, 95, 180, 0.45);
+border: 1px solid #7ab4ff;
+border-radius: 8px;
+padding: 6px 10px;
+font-weight: bold;
+}
+.controls-grid {
+display: flex;
+flex-wrap: wrap;
+gap: 8px;
+align-items: center;
+margin-top: 8px;
+}
+button {
+background: #1d4ed8;
+color: #ffffff;
+border: 2px solid #93c5fd;
+border-radius: 10px;
+padding: 8px 12px;
+font-weight: bold;
+cursor: pointer;
+}
+button:active {
+transform: scale(0.97);
+}
+button.secondary {
+background: #1e293b;
+border-color: #64748b;
+}
+button.active-mode {
+background: #0f766e;
+border-color: #5eead4;
+}
+label.control-item {
+display: flex;
+align-items: center;
+gap: 8px;
+background: rgba(30, 41, 59, 0.85);
+padding: 6px 10px;
+border-radius: 10px;
+border: 1px solid #475569;
+}
+input[type="range"] {
+width: 110px;
+height: 24px;
+}
+#planet-card {
+display: none;
+margin-top: 8px;
+background: rgba(15, 23, 42, 0.94);
+border: 2px solid #fbbf24;
+border-radius: 14px;
+padding: 12px 14px;
+pointer-events: auto;
+}
+#planet-card-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+margin-bottom: 6px;
+}
+#planet-card-title {
+font-size: 22px;
+font-weight: bold;
+color: #fde047;
+}
+#ar-start-wrap {
+position: fixed;
+inset: 0;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+gap: 16px;
+padding: 24px;
+text-align: center;
+background: radial-gradient(circle at center, #132142 0%, #060911 100%);
+z-index: 20;
+}
+#ar-start-wrap h1 {
+font-size: 26px;
+color: #fde047;
+}
+#ar-start-wrap p {
+max-width: 520px;
+line-height: 1.45;
+}
+#start-ar-btn {
+font-size: 20px;
+padding: 14px 24px;
+background: #16a34a;
+border-color: #86efac;
+}
+#hint-banner {
+text-align: center;
+background: rgba(20, 83, 45, 0.9);
+border-color: #86efac;
+}
+#sun-note {
+color: #fde047;
+font-weight: bold;
+margin-top: 6px;
+}
+</style>
+
+<!-- Loads three.js r160 (3D rendering library) and its addons as ES modules -->
+<script type="importmap">
+{
+"imports": {
+"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}
+}
+</script>
+</head>
+<body>
+<div id="ar-start-wrap">
+<h1>NLCS Jeju Year 5: Solar System in AR</h1>
+<p>Explore the Sun, the eight planets, and our Moon on your classroom table. Point your device at a flat table, tap to place the Solar System, and tap any planet to see real space facts.</p>
+<button id="start-ar-btn">Start AR Solar System</button>
+<p id="ar-status">Checking WebXR AR support...</p>
+</div>
+
+<div id="overlay" style="display: none;">
+<div>
+<div class="panel">
+<div class="top-bar">
+<span class="badge" id="day-counter">Earth Days: 0</span>
+<span class="badge" id="day-night-readout">Jeju Spot: Daylight</span>
+<span class="badge" id="scale-readout">Scale: Relative Size Mode</span>
+</div>
+<div id="sun-note">Note: The Sun is shown as a fixed glowing ball (not to scale).</div>
+
+<div id="planet-card">
+<div id="planet-card-header">
+<span id="planet-card-title">Planet Name</span>
+<button id="close-card-btn" class="secondary">Close</button>
+</div>
+<p id="card-diameter">Diameter: --</p>
+<p id="card-distance">Average Distance from Sun: --</p>
+<p id="card-day">Length of Day: --</p>
+<p id="card-note" style="margin-top: 6px; color: #93c5fd;"></p>
+</div>
+</div>
+</div>
+
+<div>
+<div class="panel" id="hint-banner">
+Move your device slowly to scan the table, then tap the ring to place the Solar System.
+</div>
+
+<div class="panel" style="margin-top: 8px;">
+<div class="controls-grid">
+<button id="play-pause-btn">Pause</button>
+<button id="scale-mode-btn" class="active-mode">Mode: Relative Size</button>
+<button id="tilt-btn">Earth Tilt: 23.5° ON</button>
+<button id="moon-btn">Moon Orbit: ON</button>
+<button id="reset-btn" class="secondary">Reset</button>
+</div>
+<div class="controls-grid">
+<label class="control-item">
+<span>Speed: <strong id="speed-val">1.0x</strong></span>
+<input id="speed-slider" type="range" min="0.2" max="10" step="0.2" value="1" />
+</label>
+<label class="control-item">
+<span>Table Size: <strong id="size-val">0.70</strong></span>
+<input id="size-slider" type="range" min="0.3" max="1.0" step="0.05" value="0.7" />
+</label>
+</div>
+</div>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+
+// Standard textbook reference values (not checked against a live database)
+const PLANET_DATA = [
+{
+name: "Mercury",
+color: 0xb5b5b5,
+diameterKm: 4879,
+distanceMillionKm: 57.9,
+distanceAU: 0.39,
+dayLengthText: "58.6 Earth days",
+rotationHours: 1407.6,
+axialTiltDeg: 0.03
+},
+{
+name: "Venus",
+color: 0xe6c27a,
+diameterKm: 12104,
+distanceMillionKm: 108.2,
+distanceAU: 0.72,
+dayLengthText: "243 Earth days (spins backwards)",
+rotationHours: -5832.5,
+axialTiltDeg: 177.4
+},
+{
+name: "Earth",
+color: 0x3b82f6,
+diameterKm: 12742,
+distanceMillionKm: 149.6,
+distanceAU: 1.0,
+dayLengthText: "24 hours",
+rotationHours: 24.0,
+axialTiltDeg: 23.5,
+isEarth: true
+},
+{
+name: "Mars",
+color: 0xd95338,
+diameterKm: 6779,
+distanceMillionKm: 227.9,
+distanceAU: 1.52,
+dayLengthText: "24 hours 37 minutes",
+rotationHours: 24.6,
+axialTiltDeg: 25.2
+},
+{
+name: "Jupiter",
+color: 0xd8a675,
+diameterKm: 139820,
+distanceMillionKm: 778.5,
+distanceAU: 5.2,
+dayLengthText: "9 hours 55 minutes",
+rotationHours: 9.9,
+axialTiltDeg: 3.1
+},
+{
+name: "Saturn",
+color: 0xe8d08e,
+diameterKm: 116460,
+distanceMillionKm: 1433.5,
+distanceAU: 9.58,
+dayLengthText: "10 hours 33 minutes",
+rotationHours: 10.6,
+axialTiltDeg: 26.7,
+hasRings: true
+},
+{
+name: "Uranus",
+color: 0x7dd3fc,
+diameterKm: 50724,
+distanceMillionKm: 2872.5,
+distanceAU: 19.2,
+dayLengthText: "17 hours 14 minutes",
+rotationHours: -17.2,
+axialTiltDeg: 97.8
+},
+{
+name: "Neptune",
+color: 0x3b66f5,
+diameterKm: 49244,
+distanceMillionKm: 4495.1,
+distanceAU: 30.05,
+dayLengthText: "16 hours 6 minutes",
+rotationHours: 16.1,
+axialTiltDeg: 28.3
+}
+];
+
+const EARTH_DIAMETER_KM = 12742;
+const BASE_EARTH_RADIUS_M = 0.011; // Earth radius 1.1 cm at table size 1.0
+const FIXED_SUN_RADIUS_M = 0.048; // Fixed glowing Sun ball (not to scale)
+const MAX_TABLE_RADIUS_M = 0.62; // Outer orbit at table size 1.0
+const MIN_ORBIT_RADIUS_M = 0.095; // Inner orbit sits outside the Sun glow
+
+// State
+let isPlaying = true;
+let scaleMode = "relative"; // "relative" or "distance"
+let earthTiltOn = true;
+let moonOrbitOn = true;
+let timeSpeed = 1.0;
+let systemScale = 0.7;
+let elapsedEarthYears = 0;
+let moonAngleRad = 0;
+let modelPlaced = false;
+
+// three.js and WebXR setup
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.01, 20);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+// Dim fill light so night sides stay dim but visible
+const dimAmbient = new THREE.AmbientLight(0x283655, 0.32);
+scene.add(dimAmbient);
+
+// Reticle for table placement
+const reticleGeo = new THREE.RingGeometry(0.05, 0.068, 32).rotateX(-Math.PI / 2);
+const reticleMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+const reticle = new THREE.Mesh(reticleGeo, reticleMat);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// Root solar system group
+const solarSystemGroup = new THREE.Group();
+solarSystemGroup.visible = false;
+solarSystemGroup.scale.setScalar(systemScale);
+scene.add(solarSystemGroup);
+
+// Sun mesh and point light
+const sunGeo = new THREE.SphereGeometry(FIXED_SUN_RADIUS_M, 32, 32);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 });
+const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+sunMesh.userData = {
+name: "The Sun (Star)",
+isSun: true,
+diameterKm: 1392700,
+distanceMillionKm: 0,
+distanceAU: 0,
+dayLengthText: "About 25 Earth days at its equator"
+};
+solarSystemGroup.add(sunMesh);
+
+const sunLight = new THREE.PointLight(0xfff6dc, 3.2, 6.0, 1.35);
+sunLight.position.set(0, 0, 0);
+solarSystemGroup.add(sunLight);
+
+// Simple procedural Earth texture (only Earth uses a texture)
+function createEarthTexture() {
+const canvas = document.createElement("canvas");
+canvas.width = 512;
+canvas.height = 256;
+const ctx = canvas.getContext("2d");
+
+ctx.fillStyle = "#1d4ed8";
+ctx.fillRect(0, 0, 512, 256);
+
+ctx.fillStyle = "#22c55e";
+const continents = [
+[95, 65, 42, 28],
+[130, 145, 26, 44],
+[255, 65, 32, 24],
+[265, 115, 34, 46],
+[345, 70, 68, 38],
+[395, 165, 28, 20]
+];
+for (const [x, y, rx, ry] of continents) {
+ctx.beginPath();
+ctx.ellipse(x, y, rx, ry, 0.2, 0, Math.PI * 2);
+ctx.fill();
+}
+
+ctx.fillStyle = "#f8fafc";
+ctx.fillRect(0, 0, 512, 16);
+ctx.fillRect(0, 240, 512, 16);
+
+const tex = new THREE.CanvasTexture(canvas);
+tex.colorSpace = THREE.SRGBColorSpace;
+return tex;
+}
+
+const earthTexture = createEarthTexture();
+
+// Logarithmic orbit radius (0.39 AU to 30.05 AU mapped onto table metres)
+const minAU = PLANET_DATA[0].distanceAU;
+const maxAU = PLANET_DATA[PLANET_DATA.length - 1].distanceAU;
+const logMin = Math.log10(minAU);
+const logMax = Math.log10(maxAU);
+
+function getLogOrbitRadiusM(au) {
+const t = (Math.log10(au) - logMin) / (logMax - logMin);
+return MIN_ORBIT_RADIUS_M + t * (MAX_TABLE_RADIUS_M - MIN_ORBIT_RADIUS_M);
+}
+
+// Evenly spaced orbits for Relative Size mode so the giant planets do not overlap
+function getEvenOrbitRadiusM(index) {
+const step = (MAX_TABLE_RADIUS_M - (MIN_ORBIT_RADIUS_M + 0.02)) / (PLANET_DATA.length - 1);
+return MIN_ORBIT_RADIUS_M + 0.02 + index * step;
+}
+
+// Build planets, orbit rings and the Moon
+const planetEntries = [];
+const clickableMeshes = [sunMesh];
+
+let earthTiltGroup = null;
+let earthMesh = null;
+let jejuMarker = null;
+let moonPivot = null;
+let moonMesh = null;
+
+PLANET_DATA.forEach((data, index) => {
+// Orbit ring (scaled later in updateScaleLayout)
+const ringGeo = new THREE.RingGeometry(0.995, 1.005, 96).rotateX(-Math.PI / 2);
+const ringMat = new THREE.MeshBasicMaterial({
+color: 0x64748b,
+side: THREE.DoubleSide,
+transparent: true,
+opacity: 0.55
+});
+const orbitRing = new THREE.Mesh(ringGeo, ringMat);
+solarSystemGroup.add(orbitRing);
+
+// Planet pivot positioned on its orbit
+const orbitHolder = new THREE.Group();
+solarSystemGroup.add(orbitHolder);
+
+// Tilt group
+const tiltGroup = new THREE.Group();
+tiltGroup.rotation.z = THREE.MathUtils.degToRad(data.axialTiltDeg);
+orbitHolder.add(tiltGroup);
+
+// Size of each planet relative to Earth
+const trueRatio = data.diameterKm / EARTH_DIAMETER_KM;
+const relativeRadiusM = BASE_EARTH_RADIUS_M * trueRatio;
+// Compressed radius for Log Distance mode so small planets stay visible and tappable
+const distanceModeRadiusM = Math.max(0.0085, Math.min(0.026, BASE_EARTH_RADIUS_M * Math.pow(trueRatio, 0.35)));
+
+const geo = new THREE.SphereGeometry(1, 32, 24);
+const mat = data.isEarth
+? new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.75, metalness: 0.05 })
+: new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.8, metalness: 0.05 });
+
+const mesh = new THREE.Mesh(geo, mat);
+mesh.userData = { ...data, isPlanet: true };
+tiltGroup.add(mesh);
+clickableMeshes.push(mesh);
+
+// Saturn's rings
+if (data.hasRings) {
+const saturnRingGeo = new THREE.RingGeometry(1.35, 2.2, 48).rotateX(-Math.PI / 2);
+const saturnRingMat = new THREE.MeshStandardMaterial({
+color: 0xd6be8a,
+side: THREE.DoubleSide,
+transparent: true,
+opacity: 0.8,
+roughness: 0.8
+});
+const saturnRings = new THREE.Mesh(saturnRingGeo, saturnRingMat);
+mesh.add(saturnRings);
+}
+
+// Earth extras: Jeju marker for the day or night readout, and the Moon
+if (data.isEarth) {
+earthTiltGroup = tiltGroup;
+earthMesh = mesh;
+
+const latRad = THREE.MathUtils.degToRad(33.3); // Jeju is about 33.3 degrees north
+const markerGeo = new THREE.SphereGeometry(0.08, 12, 12);
+const markerMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+jejuMarker = new THREE.Mesh(markerGeo, markerMat);
+jejuMarker.position.set(Math.cos(latRad) * 1.02, Math.sin(latRad) * 1.02, 0);
+mesh.add(jejuMarker);
+
+moonPivot = new THREE.Group();
+orbitHolder.add(moonPivot);
+
+const moonGeo = new THREE.SphereGeometry(1, 20, 16);
+const moonMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.9, metalness: 0.02 });
+moonMesh = new THREE.Mesh(moonGeo, moonMat);
+moonMesh.userData = {
+name: "The Moon",
+isMoon: true,
+diameterKm: 3474,
+distanceMillionKm: 0.384,
+distanceAU: 0.0026,
+dayLengthText: "27.3 Earth days"
+};
+moonPivot.add(moonMesh);
+clickableMeshes.push(moonMesh);
+}
+
+// Kepler's third law: period in Earth years = square root of (distance in AU cubed)
+const periodYears = Math.sqrt(Math.pow(data.distanceAU, 3));
+
+planetEntries.push({
+data,
+orbitRing,
+orbitHolder,
+tiltGroup,
+mesh,
+periodYears,
+relativeRadiusM,
+distanceModeRadiusM,
+logOrbitRadiusM: getLogOrbitRadiusM(data.distanceAU),
+evenOrbitRadiusM: getEvenOrbitRadiusM(index)
+});
+});
+
+// Apply current scale mode and table size
+const scaleReadout = document.getElementById("scale-readout");
+const sunNote = document.getElementById("sun-note");
+
+function updateScaleLayout() {
+solarSystemGroup.scale.setScalar(systemScale);
+
+planetEntries.forEach((entry) => {
+const orbitR = scaleMode === "distance" ? entry.logOrbitRadiusM : entry.evenOrbitRadiusM;
+const planetR = scaleMode === "relative" ? entry.relativeRadiusM : entry.distanceModeRadiusM;
+
+entry.orbitRing.scale.setScalar(orbitR);
+entry.mesh.scale.setScalar(planetR);
+entry.orbitHolder.userData.currentOrbitRadius = orbitR;
+
+if (entry.data.isEarth && moonMesh) {
+const moonR = planetR * (3474 / EARTH_DIAMETER_KM);
+moonMesh.scale.setScalar(Math.max(0.003, moonR));
+moonMesh.position.set(planetR * 2.4 + 0.008, 0, 0);
+}
+});
+
+if (scaleMode === "relative") {
+scaleReadout.textContent = "Scale: Relative Size (true planet ratios)";
+sunNote.textContent = "Sun and orbit gaps are NOT to scale. Planet sizes match Earth's ratio.";
+} else {
+// Average centimetres-to-million-km readout across the table span at current size
+const tableSpanCm = MAX_TABLE_RADIUS_M * systemScale * 100;
+const millionKmPerCm = Math.round(4495.1 / tableSpanCm);
+scaleReadout.textContent = `Log Distance: 1 cm is about ${millionKmPerCm} million km`;
+sunNote.textContent = "Orbits use a log scale to fit on the table. Planet sizes and the Sun are NOT to scale.";
+}
+}
+
+updateScaleLayout();
+
+// UI elements
+const playPauseBtn = document.getElementById("play-pause-btn");
+const scaleModeBtn = document.getElementById("scale-mode-btn");
+const tiltBtn = document.getElementById("tilt-btn");
+const moonBtn = document.getElementById("moon-btn");
+const resetBtn = document.getElementById("reset-btn");
+const speedSlider = document.getElementById("speed-slider");
+const speedVal = document.getElementById("speed-val");
+const sizeSlider = document.getElementById("size-slider");
+const sizeVal = document.getElementById("size-val");
+const dayCounter = document.getElementById("day-counter");
+const dayNightReadout = document.getElementById("day-night-readout");
+
+const planetCard = document.getElementById("planet-card");
+const cardTitle = document.getElementById("planet-card-title");
+const cardDiameter = document.getElementById("card-diameter");
+const cardDistance = document.getElementById("card-distance");
+const cardDay = document.getElementById("card-day");
+const cardNote = document.getElementById("card-note");
+const closeCardBtn = document.getElementById("close-card-btn");
+
+playPauseBtn.addEventListener("click", () => {
+isPlaying = !isPlaying;
+playPauseBtn.textContent = isPlaying ? "Pause" : "Play";
+});
+
+scaleModeBtn.addEventListener("click", () => {
+scaleMode = scaleMode === "relative" ? "distance" : "relative";
+scaleModeBtn.textContent = scaleMode === "relative" ? "Mode: Relative Size" : "Mode: Log Distance";
+updateScaleLayout();
+});
+
+tiltBtn.addEventListener("click", () => {
+earthTiltOn = !earthTiltOn;
+tiltBtn.textContent = earthTiltOn ? "Earth Tilt: 23.5° ON" : "Earth Tilt: OFF";
+if (earthTiltGroup) {
+earthTiltGroup.rotation.z = earthTiltOn ? THREE.MathUtils.degToRad(23.5) : 0;
+}
+});
+
+moonBtn.addEventListener("click", () => {
+moonOrbitOn = !moonOrbitOn;
+moonBtn.textContent = moonOrbitOn ? "Moon Orbit: ON" : "Moon Orbit: OFF";
+if (moonPivot) {
+moonPivot.visible = moonOrbitOn;
+}
+});
+
+speedSlider.addEventListener("input", () => {
+timeSpeed = parseFloat(speedSlider.value);
+speedVal.textContent = `${timeSpeed.toFixed(1)}x`;
+});
+
+sizeSlider.addEventListener("input", () => {
+systemScale = parseFloat(sizeSlider.value);
+sizeVal.textContent = systemScale.toFixed(2);
+updateScaleLayout();
+});
+
+resetBtn.addEventListener("click", () => {
+elapsedEarthYears = 0;
+moonAngleRad = 0;
+isPlaying = true;
+playPauseBtn.textContent = "Pause";
+planetCard.style.display = "none";
+if (earthMesh) earthMesh.rotation.y = 0;
+dayCounter.textContent = "Earth Days: 0";
+});
+
+closeCardBtn.addEventListener("click", () => {
+planetCard.style.display = "none";
+});
+
+function showPlanetCard(info) {
+cardTitle.textContent = info.name;
+cardDiameter.textContent = `Real Diameter: ${info.diameterKm.toLocaleString()} km`;
+
+if (info.isSun) {
+cardDistance.textContent = "Average Distance from Sun: 0 km (centre of the Solar System)";
+cardNote.textContent = "The Sun is shown as a fixed glowing ball and is NOT to scale.";
+} else if (info.isMoon) {
+cardDistance.textContent = "Average Distance from Earth: 0.384 million km (384,400 km)";
+cardNote.textContent = "The Moon orbits Earth once every 27.3 days.";
+} else {
+cardDistance.textContent = `Average Distance from Sun: ${info.distanceMillionKm} million km (${info.distanceAU} AU)`;
+cardNote.textContent =
+scaleMode === "relative"
+? "In Relative Size mode, planet sizes match their true ratio to Earth."
+: "In Log Distance mode, orbit distances are compressed to fit the table.";
+}
+
+cardDay.textContent = `Length of Day: ${info.dayLengthText}`;
+planetCard.style.display = "block";
+}
+
+// Tap a planet in AR to show its facts
+const raycaster = new THREE.Raycaster();
+const tempMatrix = new THREE.Matrix4();
+
+function checkPlanetTap(controller) {
+tempMatrix.identity().extractRotation(controller.matrixWorld);
+raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+const hits = raycaster.intersectObjects(clickableMeshes, true);
+if (hits.length > 0) {
+let obj = hits[0].object;
+while (obj && !(obj.userData && obj.userData.name)) {
+obj = obj.parent;
+}
+if (obj && obj.userData && obj.userData.name) {
+showPlanetCard(obj.userData);
+return true;
+}
+}
+return false;
+}
+
+// WebXR session and hit-test setup
+const startWrap = document.getElementById("ar-start-wrap");
+const startBtn = document.getElementById("start-ar-btn");
+const arStatus = document.getElementById("ar-status");
+const overlay = document.getElementById("overlay");
+const hintBanner = document.getElementById("hint-banner");
+
+let hitTestSource = null;
+let hitTestSourceRequested = false;
+
+if ("xr" in navigator) {
+navigator.xr.isSessionSupported("immersive-ar").then((supported) => {
+arStatus.textContent = supported
+? "AR ready! Tap the button above to begin."
+: "Immersive AR is not supported on this browser or device.";
+});
+} else {
+arStatus.textContent = "WebXR is not available in this browser.";
+}
+
+startBtn.addEventListener("click", async () => {
+if (!navigator.xr) return;
+try {
+const session = await navigator.xr.requestSession("immersive-ar", {
+requiredFeatures: ["hit-test"],
+optionalFeatures: ["dom-overlay"],
+domOverlay: { root: overlay }
+});
+
+renderer.xr.setReferenceSpaceType("local");
+await renderer.xr.setSession(session);
+
+startWrap.style.display = "none";
+overlay.style.display = "flex";
+
+const controller = renderer.xr.getController(0);
+controller.addEventListener("select", () => {
+if (!modelPlaced && reticle.visible) {
+solarSystemGroup.position.setFromMatrixPosition(reticle.matrix);
+solarSystemGroup.visible = true;
+reticle.visible = false;
+modelPlaced = true;
+hintBanner.textContent = "Tap any planet or the Sun to read its real space facts.";
+} else if (modelPlaced) {
+checkPlanetTap(controller);
+}
+});
+scene.add(controller);
+
+session.addEventListener("end", () => {
+hitTestSourceRequested = false;
+hitTestSource = null;
+modelPlaced = false;
+solarSystemGroup.visible = false;
+overlay.style.display = "none";
+startWrap.style.display = "flex";
+});
+} catch (err) {
+arStatus.textContent = "Could not start AR session: " + err.message;
+}
+});
+
+// Animation loop
+let lastTimeMs = performance.now();
+const sunWorldPos = new THREE.Vector3();
+const earthWorldPos = new THREE.Vector3();
+const jejuWorldPos = new THREE.Vector3();
+const toSunVec = new THREE.Vector3();
+const normalVec = new THREE.Vector3();
+
+renderer.setAnimationLoop((timestamp, frame) => {
+const dtSeconds = Math.min((timestamp - lastTimeMs) / 1000, 0.1);
+lastTimeMs = timestamp;
+
+// Hit-test before placement
+if (frame && !modelPlaced) {
+const referenceSpace = renderer.xr.getReferenceSpace();
+const session = renderer.xr.getSession();
+
+if (!hitTestSourceRequested) {
+session.requestReferenceSpace("viewer").then((viewerSpace) => {
+session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+hitTestSource = source;
+});
+});
+hitTestSourceRequested = true;
+}
+
+if (hitTestSource) {
+const hitTestResults = frame.getHitTestResults(hitTestSource);
+if (hitTestResults.length > 0) {
+const pose = hitTestResults[0].getPose(referenceSpace);
+reticle.visible = true;
+reticle.matrix.fromArray(pose.transform.matrix);
+} else {
+reticle.visible = false;
+}
+}
+}
+
+// Advance simulation time: at 1x, one Earth year takes 60 real seconds
+if (modelPlaced && isPlaying) {
+const earthYearsPerSecond = (1 / 60) * timeSpeed;
+const earthYearsStep = dtSeconds * earthYearsPerSecond;
+elapsedEarthYears += earthYearsStep;
+
+const totalEarthDays = Math.floor(elapsedEarthYears * 365.25);
+dayCounter.textContent = `Earth Days: ${totalEarthDays.toLocaleString()}`;
+
+planetEntries.forEach((entry) => {
+// Angle in degrees = 360 x elapsed time / period
+const angleDeg = (360 * elapsedEarthYears) / entry.periodYears;
+const angleRad = THREE.MathUtils.degToRad(angleDeg);
+const orbitR = entry.orbitHolder.userData.currentOrbitRadius;
+
+entry.orbitHolder.position.set(Math.cos(angleRad) * orbitR, 0, -Math.sin(angleRad) * orbitR);
+
+// Spin on its own axis, sped up so the day and night cycle is visible
+const earthDaysStep = earthYearsStep * 365.25;
+const spinSign = entry.data.rotationHours < 0 ? -1 : 1;
+const spinRate = (24 / Math.abs(entry.data.rotationHours)) * 0.25;
+entry.mesh.rotation.y += spinSign * earthDaysStep * spinRate;
+});
+
+// Moon: one orbit every 27.3 Earth days
+if (moonOrbitOn && moonPivot) {
+moonAngleRad += ((dtSeconds * earthYearsPerSecond * 365.25) / 27.3) * Math.PI * 2;
+moonPivot.rotation.y = moonAngleRad;
+}
+}
+
+// Jeju day or night readout
+if (modelPlaced && sunMesh && earthMesh && jejuMarker) {
+sunMesh.getWorldPosition(sunWorldPos);
+earthMesh.getWorldPosition(earthWorldPos);
+jejuMarker.getWorldPosition(jejuWorldPos);
+
+toSunVec.subVectors(sunWorldPos, earthWorldPos).normalize();
+normalVec.subVectors(jejuWorldPos, earthWorldPos).normalize();
+const dot = toSunVec.dot(normalVec);
+
+if (dot > 0.05) {
+dayNightReadout.textContent = "Jeju Spot: Daylight";
+} else if (dot < -0.05) {
+dayNightReadout.textContent = "Jeju Spot: Nighttime";
+} else {
+dayNightReadout.textContent = "Jeju Spot: Sunrise or Sunset";
+}
+}
+
+renderer.render(scene, camera);
+});
+
+window.addEventListener("resize", () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
