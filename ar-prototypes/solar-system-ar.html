@@ -184,7 +184,9 @@ margin-top: 6px;
 <p id="card-diameter">Diameter: --</p>
 <p id="card-distance">Average Distance from Sun: --</p>
 <p id="card-day">Length of Day: --</p>
+<p id="card-fact" style="margin-top: 6px; color: #fde68a;"></p>
 <p id="card-note" style="margin-top: 6px; color: #93c5fd;"></p>
+<button id="zoom-btn" style="margin-top: 8px;">Zoom In</button>
 </div>
 </div>
 </div>
@@ -201,6 +203,7 @@ Move your device slowly to scan the table, then tap the ring to place the Solar 
 <button id="tilt-btn">Earth Tilt: 23.5° ON</button>
 <button id="moon-btn">Moon Orbit: ON</button>
 <button id="reset-btn" class="secondary">Reset</button>
+<button id="back-btn" class="secondary" style="display: none;">Back to Solar System</button>
 </div>
 <div class="controls-grid">
 <label class="control-item">
@@ -307,9 +310,11 @@ axialTiltDeg: 28.3
 
 const EARTH_DIAMETER_KM = 12742;
 const BASE_EARTH_RADIUS_M = 0.011; // Earth radius 1.1 cm at table size 1.0
-const FIXED_SUN_RADIUS_M = 0.048; // Fixed glowing Sun ball (not to scale)
+const SUN_RADIUS_RELATIVE_M = 0.16; // Sun ball in Relative Size mode: wider than Jupiter, still not to scale
+const SUN_RADIUS_DISTANCE_M = 0.05; // Smaller Sun ball in Log Distance mode
+const CLOSE_UP_RADIUS_M = 0.12; // Planet size when zoomed in for a close look
 const MAX_TABLE_RADIUS_M = 0.62; // Outer orbit at table size 1.0
-const MIN_ORBIT_RADIUS_M = 0.095; // Inner orbit sits outside the Sun glow
+const MIN_ORBIT_RADIUS_M = 0.2; // Inner orbit sits outside the Sun ball
 
 // State
 let isPlaying = true;
@@ -352,7 +357,7 @@ solarSystemGroup.scale.setScalar(systemScale);
 scene.add(solarSystemGroup);
 
 // Sun mesh and point light
-const sunGeo = new THREE.SphereGeometry(FIXED_SUN_RADIUS_M, 32, 32);
+const sunGeo = new THREE.SphereGeometry(1, 32, 32);
 const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 });
 const sunMesh = new THREE.Mesh(sunGeo, sunMat);
 sunMesh.userData = {
@@ -536,6 +541,7 @@ const sunNote = document.getElementById("sun-note");
 
 function updateScaleLayout() {
 solarSystemGroup.scale.setScalar(systemScale);
+sunMesh.scale.setScalar(scaleMode === "relative" ? SUN_RADIUS_RELATIVE_M : SUN_RADIUS_DISTANCE_M);
 
 planetEntries.forEach((entry) => {
 const orbitR = scaleMode === "distance" ? entry.logOrbitRadiusM : entry.evenOrbitRadiusM;
@@ -586,6 +592,29 @@ const cardDistance = document.getElementById("card-distance");
 const cardDay = document.getElementById("card-day");
 const cardNote = document.getElementById("card-note");
 const closeCardBtn = document.getElementById("close-card-btn");
+const cardFact = document.getElementById("card-fact");
+const zoomBtn = document.getElementById("zoom-btn");
+const backBtn = document.getElementById("back-btn");
+
+// One short fact per body, shown on its card
+const PLANET_FACTS = {
+"The Sun (Star)": "A star made mostly of hydrogen and helium. Its core is about 15 million degrees Celsius.",
+"Mercury": "The smallest planet and the closest to the Sun. One year there lasts only 88 Earth days.",
+"Venus": "The hottest planet, wrapped in a thick atmosphere of carbon dioxide. It spins backwards, so the Sun rises in the west.",
+"Earth": "The only world we know of with liquid water on its surface and life on it.",
+"Mars": "Home to Olympus Mons, the tallest known volcano in the Solar System, about two and a half times the height of Mount Everest.",
+"Jupiter": "The largest planet. More than 1,300 Earths would fit inside it.",
+"Saturn": "Its bright rings are made mostly of ice, and they are wide but very thin.",
+"Uranus": "It is tilted on its side, so it appears to roll around the Sun.",
+"Neptune": "The windiest planet, with winds that can reach over 2,000 km/h.",
+"The Moon": "The Moon is slowly moving away from Earth, by about 3.8 cm each year."
+};
+
+let selectedInfo = null;
+let selectedMesh = null;
+let closeUpGroup = null;
+let closeUpSpin = null;
+let closeUpInfo = null;
 
 playPauseBtn.addEventListener("click", () => {
 isPlaying = !isPlaying;
@@ -631,6 +660,7 @@ moonAngleRad = 0;
 isPlaying = true;
 playPauseBtn.textContent = "Pause";
 planetCard.style.display = "none";
+exitCloseUp();
 if (earthMesh) earthMesh.rotation.y = 0;
 dayCounter.textContent = "Earth Days: 0";
 });
@@ -639,7 +669,11 @@ closeCardBtn.addEventListener("click", () => {
 planetCard.style.display = "none";
 });
 
-function showPlanetCard(info) {
+function showPlanetCard(info, sourceMesh) {
+selectedInfo = info;
+selectedMesh = sourceMesh;
+cardFact.textContent = PLANET_FACTS[info.name] || "";
+updateZoomButton();
 cardTitle.textContent = info.name;
 cardDiameter.textContent = `Real Diameter: ${info.diameterKm.toLocaleString()} km`;
 
@@ -661,6 +695,59 @@ cardDay.textContent = `Length of Day: ${info.dayLengthText}`;
 planetCard.style.display = "block";
 }
 
+function updateZoomButton() {
+zoomBtn.textContent = closeUpInfo && selectedInfo === closeUpInfo ? "Back to Solar System" : "Zoom In";
+}
+
+// Show one body large in front of the user, spinning, with the full system hidden
+function enterCloseUp(info, sourceMesh) {
+exitCloseUp(false);
+closeUpGroup = new THREE.Group();
+closeUpSpin = new THREE.Group();
+closeUpSpin.add(new THREE.Mesh(sourceMesh.geometry, sourceMesh.material));
+sourceMesh.children.forEach((child) => {
+if (child.geometry) closeUpSpin.add(child.clone());
+});
+closeUpSpin.scale.setScalar(CLOSE_UP_RADIUS_M);
+closeUpGroup.add(closeUpSpin);
+
+// Place it about 70 cm in front of the viewer, slightly below eye level
+const viewDir = new THREE.Vector3();
+const viewPos = new THREE.Vector3();
+camera.getWorldDirection(viewDir);
+camera.getWorldPosition(viewPos);
+viewPos.addScaledVector(viewDir, 0.7);
+viewPos.y -= 0.15;
+closeUpGroup.position.copy(viewPos);
+
+scene.add(closeUpGroup);
+closeUpInfo = info;
+solarSystemGroup.visible = false;
+backBtn.style.display = "";
+updateZoomButton();
+}
+
+function exitCloseUp(restoreSystem = true) {
+if (closeUpGroup) scene.remove(closeUpGroup);
+closeUpGroup = null;
+closeUpSpin = null;
+closeUpInfo = null;
+if (restoreSystem) solarSystemGroup.visible = modelPlaced;
+backBtn.style.display = "none";
+updateZoomButton();
+}
+
+zoomBtn.addEventListener("click", () => {
+if (!selectedInfo || !selectedMesh) return;
+if (closeUpInfo === selectedInfo) {
+exitCloseUp();
+} else {
+enterCloseUp(selectedInfo, selectedMesh);
+}
+});
+
+backBtn.addEventListener("click", () => exitCloseUp());
+
 // Tap a planet in AR to show its facts
 const raycaster = new THREE.Raycaster();
 const tempMatrix = new THREE.Matrix4();
@@ -677,7 +764,7 @@ while (obj && !(obj.userData && obj.userData.name)) {
 obj = obj.parent;
 }
 if (obj && obj.userData && obj.userData.name) {
-showPlanetCard(obj.userData);
+showPlanetCard(obj.userData, obj);
 return true;
 }
 }
@@ -737,6 +824,7 @@ session.addEventListener("end", () => {
 hitTestSourceRequested = false;
 hitTestSource = null;
 modelPlaced = false;
+exitCloseUp(false);
 solarSystemGroup.visible = false;
 overlay.style.display = "none";
 startWrap.style.display = "flex";
@@ -833,6 +921,8 @@ dayNightReadout.textContent = "Jeju Spot: Nighttime";
 dayNightReadout.textContent = "Jeju Spot: Sunrise or Sunset";
 }
 }
+
+if (closeUpSpin) closeUpSpin.rotation.y += dtSeconds * 0.4;
 
 renderer.render(scene, camera);
 });
