@@ -340,11 +340,40 @@ earthOrbitPivot.add(earthTiltGroup);
 // 3. The Earth (20 cm diameter, so radius 0.10 metres)
 const earthRadius = 0.10;
 const earthGeo = new THREE.SphereGeometry(earthRadius, 48, 48);
-const textureLoader = new THREE.TextureLoader();
-const earthTexture = textureLoader.load(
-'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/textures/planets/earth_atmos_2048.jpg'
-);
-earthTexture.colorSpace = THREE.SRGBColorSpace;
+// Generated Earth texture: the three.js example image is not in the npm package, so it could not load
+function createEarthTexture() {
+const canvas = document.createElement("canvas");
+canvas.width = 512;
+canvas.height = 256;
+const ctx = canvas.getContext("2d");
+
+ctx.fillStyle = "#1d4ed8";
+ctx.fillRect(0, 0, 512, 256);
+
+ctx.fillStyle = "#22c55e";
+const continents = [
+[95, 65, 42, 28],
+[130, 145, 26, 44],
+[255, 65, 32, 24],
+[265, 115, 34, 46],
+[345, 70, 68, 38],
+[395, 165, 28, 20]
+];
+for (const [x, y, rx, ry] of continents) {
+ctx.beginPath();
+ctx.ellipse(x, y, rx, ry, 0.2, 0, Math.PI * 2);
+ctx.fill();
+}
+
+ctx.fillStyle = "#f8fafc";
+ctx.fillRect(0, 0, 512, 16);
+ctx.fillRect(0, 240, 512, 16);
+
+const tex = new THREE.CanvasTexture(canvas);
+tex.colorSpace = THREE.SRGBColorSpace;
+return tex;
+}
+const earthTexture = createEarthTexture();
 
 const earthMat = new THREE.MeshStandardMaterial({
 map: earthTexture,
