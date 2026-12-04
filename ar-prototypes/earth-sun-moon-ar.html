@@ -373,7 +373,8 @@ const tex = new THREE.CanvasTexture(canvas);
 tex.colorSpace = THREE.SRGBColorSpace;
 return tex;
 }
-const earthTexture = createEarthTexture();
+const earthTexture = new THREE.TextureLoader().load("textures/earth.jpg");
+earthTexture.colorSpace = THREE.SRGBColorSpace;
 
 const earthMat = new THREE.MeshStandardMaterial({
 map: earthTexture,

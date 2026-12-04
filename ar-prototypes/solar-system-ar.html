@@ -309,6 +309,18 @@ axialTiltDeg: 28.3
 ];
 
 const EARTH_DIAMETER_KM = 12742;
+
+// Real surface images (see textures/README.txt for sources)
+const textureLoader = new THREE.TextureLoader();
+function loadSurface(file) {
+const tex = textureLoader.load("textures/" + file);
+tex.colorSpace = THREE.SRGBColorSpace;
+return tex;
+}
+const TEXTURE_FILES = {
+"Mercury": "mercury.jpg", "Venus": "venus.jpg", "Earth": "earth.jpg", "Mars": "mars.jpg",
+"Jupiter": "jupiter.jpg", "Saturn": "saturn.jpg", "Uranus": "uranus.jpg", "Neptune": "neptune.jpg"
+};
 const BASE_EARTH_RADIUS_M = 0.011; // Earth radius 1.1 cm at table size 1.0
 const SUN_RADIUS_RELATIVE_M = 0.16; // Sun ball in Relative Size mode: wider than Jupiter, still not to scale
 const SUN_RADIUS_DISTANCE_M = 0.05; // Smaller Sun ball in Log Distance mode
@@ -358,7 +370,7 @@ scene.add(solarSystemGroup);
 
 // Sun mesh and point light
 const sunGeo = new THREE.SphereGeometry(1, 32, 32);
-const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 });
+const sunMat = new THREE.MeshBasicMaterial({ map: loadSurface("sun.jpg") });
 const sunMesh = new THREE.Mesh(sunGeo, sunMat);
 sunMesh.userData = {
 name: "The Sun (Star)",
@@ -408,7 +420,6 @@ tex.colorSpace = THREE.SRGBColorSpace;
 return tex;
 }
 
-const earthTexture = createEarthTexture();
 
 // Logarithmic orbit radius (0.39 AU to 30.05 AU mapped onto table metres)
 const minAU = PLANET_DATA[0].distanceAU;
@@ -465,9 +476,7 @@ const relativeRadiusM = BASE_EARTH_RADIUS_M * trueRatio;
 const distanceModeRadiusM = Math.max(0.0085, Math.min(0.026, BASE_EARTH_RADIUS_M * Math.pow(trueRatio, 0.35)));
 
 const geo = new THREE.SphereGeometry(1, 32, 24);
-const mat = data.isEarth
-? new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.75, metalness: 0.05 })
-: new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.8, metalness: 0.05 });
+const mat = new THREE.MeshStandardMaterial({ map: loadSurface(TEXTURE_FILES[data.name]), roughness: 0.8, metalness: 0.05 });
 
 const mesh = new THREE.Mesh(geo, mat);
 mesh.userData = { ...data, isPlanet: true };
@@ -504,7 +513,7 @@ moonPivot = new THREE.Group();
 orbitHolder.add(moonPivot);
 
 const moonGeo = new THREE.SphereGeometry(1, 20, 16);
-const moonMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.9, metalness: 0.02 });
+const moonMat = new THREE.MeshStandardMaterial({ map: loadSurface("moon.jpg"), roughness: 0.9, metalness: 0.02 });
 moonMesh = new THREE.Mesh(moonGeo, moonMat);
 moonMesh.userData = {
 name: "The Moon",
