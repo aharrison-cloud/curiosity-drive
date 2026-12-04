@@ -668,6 +668,7 @@ promptBanner.textContent = 'Heat or cool particles to change state.';
 });
 scene.add(controller);
 
+renderer.xr.setReferenceSpaceType('local');
 await renderer.xr.setSession(session);
 landingScreen.style.display = 'none';
 arOverlay.classList.add('active');
