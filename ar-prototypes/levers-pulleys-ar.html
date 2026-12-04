@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>NLCS Jeju Year 5 Science: Levers and Pulleys AR</title>
+<style>
+* {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+font-family: system-ui, -apple-system, sans-serif;
+}
+
+body {
+background: #0f172a;
+color: #f8fafc;
+overflow: hidden;
+}
+
+#overlay {
+position: fixed;
+inset: 0;
+pointer-events: none;
+display: flex;
+flex-direction: column;
+justify-content: space-between;
+padding: 16px;
+z-index: 10;
+}
+
+.card {
+background: rgba(15, 23, 42, 0.85);
+border: 2px solid #38bdf8;
+border-radius: 14px;
+padding: 14px;
+pointer-events: auto;
+backdrop-filter: blur(6px);
+}
+
+#top-bar {
+display: flex;
+flex-direction: column;
+gap: 8px;
+text-align: center;
+}
+
+#prompt-text {
+font-size: 20px;
+font-weight: 700;
+color: #fde047;
+}
+
+#readout {
+font-size: 18px;
+line-height: 1.4;
+}
+
+#status-line {
+font-size: 21px;
+font-weight: 800;
+color: #38bdf8;
+}
+
+#start-wrap {
+display: flex;
+justify-content: center;
+align-items: center;
+flex: 1;
+}
+
+#start-btn {
+pointer-events: auto;
+font-size: 22px;
+font-weight: 700;
+padding: 16px 28px;
+border-radius: 14px;
+border: none;
+background: #22c55e;
+color: #052e16;
+cursor: pointer;
+}
+
+#controls {
+display: none;
+flex-direction: column;
+gap: 12px;
+}
+
+.control-row {
+display: flex;
+flex-direction: column;
+gap: 4px;
+font-size: 18px;
+}
+
+.control-header {
+display: flex;
+justify-content: space-between;
+font-weight: 600;
+}
+
+input[type="range"] {
+width: 100%;
+height: 28px;
+accent-color: #38bdf8;
+}
+
+#mode-btn {
+font-size: 19px;
+font-weight: 700;
+padding: 12px;
+border-radius: 10px;
+border: none;
+background: #38bdf8;
+color: #0f172a;
+cursor: pointer;
+}
+</style>
+
+<!-- Loads three.js r160 (3D rendering library) as an ES module -->
+<script type="importmap">
+{
+"imports": {
+"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+}
+}
+</script>
+</head>
+<body>
+<div id="overlay">
+<div id="top-bar" class="card">
+<div id="prompt-text">Tap Start AR to begin.</div>
+<div id="readout" style="display:none;"></div>
+<div id="status-line" style="display:none;">Balanced</div>
+</div>
+
+<div id="start-wrap">
+<button id="start-btn">Start AR</button>
+</div>
+
+<div id="controls" class="card">
+<button id="mode-btn">Switch to Pulley</button>
+
+<div class="control-row" id="distance-row">
+<div class="control-header">
+<label for="effort-dist">Effort distance</label>
+<span id="dist-val">0.30 m</span>
+</div>
+<input id="effort-dist" type="range" min="0.1" max="0.5" step="0.01" value="0.3" />
+</div>
+
+<div class="control-row">
+<div class="control-header">
+<label for="load-mass">Load mass</label>
+<span id="load-val">5 kg</span>
+</div>
+<input id="load-mass" type="range" min="1" max="10" step="1" value="5" />
+</div>
+
+<div class="control-row">
+<div class="control-header">
+<label for="effort-mass">Effort mass</label>
+<span id="effort-val">5 kg</span>
+</div>
+<input id="effort-mass" type="range" min="1" max="10" step="1" value="5" />
+</div>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// DOM elements
+const startBtn = document.getElementById('start-btn');
+const startWrap = document.getElementById('start-wrap');
+const promptText = document.getElementById('prompt-text');
+const readoutEl = document.getElementById('readout');
+const statusLine = document.getElementById('status-line');
+const controlsEl = document.getElementById('controls');
+const modeBtn = document.getElementById('mode-btn');
+const distanceRow = document.getElementById('distance-row');
+
+const distSlider = document.getElementById('effort-dist');
+const loadSlider = document.getElementById('load-mass');
+const effortSlider = document.getElementById('effort-mass');
+
+const distVal = document.getElementById('dist-val');
+const loadVal = document.getElementById('load-val');
+const effortVal = document.getElementById('effort-val');
+
+// Simulation state
+const G = 9.8;
+const FIXED_LOAD_DIST = 0.3; // fixed load distance for the lever, in metres
+let mode = 'lever'; // 'lever' or 'pulley'
+let placed = false;
+let currentBeamAngle = 0;
+let pulleyOffset = 0;
+
+// three.js scene setup
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// Lighting
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.3);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(0.5, 1.2, 0.8);
+scene.add(dirLight);
+
+// Placement reticle (about 12 cm ring)
+const reticle = new THREE.Mesh(
+new THREE.RingGeometry(0.045, 0.06, 32).rotateX(-Math.PI / 2),
+new THREE.MeshBasicMaterial({ color: 0xfde047 })
+);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// Root container, about 30 cm wide
+const labRoot = new THREE.Group();
+labRoot.visible = false;
+scene.add(labRoot);
+
+// Base plate (0.30 m wide by 0.16 m deep)
+const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.01, 0.16), baseMat);
+basePlate.position.y = 0.005;
+labRoot.add(basePlate);
+
+// Lever group
+const leverGroup = new THREE.Group();
+labRoot.add(leverGroup);
+
+// Triangular fulcrum
+const fulcrumShape = new THREE.Shape();
+fulcrumShape.moveTo(-0.025, 0);
+fulcrumShape.lineTo(0.025, 0);
+fulcrumShape.lineTo(0, 0.055);
+fulcrumShape.closePath();
+
+const fulcrumGeo = new THREE.ExtrudeGeometry(fulcrumShape, { depth: 0.04, bevelEnabled: false });
+fulcrumGeo.center();
+const fulcrumMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+const fulcrumMesh = new THREE.Mesh(fulcrumGeo, fulcrumMat);
+fulcrumMesh.position.set(0, 0.0375, 0);
+leverGroup.add(fulcrumMesh);
+
+// Pivot at the top of the fulcrum
+const beamPivot = new THREE.Group();
+beamPivot.position.set(0, 0.066, 0);
+leverGroup.add(beamPivot);
+
+// Beam: the physical half length maps the 0.5 m virtual arm onto the model
+const BEAM_HALF_PHYSICAL = 0.135;
+const MAX_VIRTUAL_DIST = 0.5;
+const beamMesh = new THREE.Mesh(
+new THREE.BoxGeometry(BEAM_HALF_PHYSICAL * 2 + 0.02, 0.008, 0.026),
+new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 })
+);
+beamPivot.add(beamMesh);
+
+// Load block (left side, fixed at FIXED_LOAD_DIST)
+const loadBlockMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+const loadBlock = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.032), loadBlockMat);
+const loadPhysicalX = -(FIXED_LOAD_DIST / MAX_VIRTUAL_DIST) * BEAM_HALF_PHYSICAL;
+loadBlock.position.set(loadPhysicalX, 0.02, 0);
+beamPivot.add(loadBlock);
+
+// Movable effort block (right side)
+const effortBlockMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.4 });
+const effortBlock = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.032), effortBlockMat);
+effortBlock.position.set(0.08, 0.02, 0);
+beamPivot.add(effortBlock);
+
+// Pulley group
+const pulleyGroup = new THREE.Group();
+pulleyGroup.visible = false;
+labRoot.add(pulleyGroup);
+
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+// Upright post and top arm
+const post = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.24, 0.016), frameMat);
+post.position.set(-0.09, 0.13, 0);
+pulleyGroup.add(post);
+
+const topArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.016, 0.016), frameMat);
+topArm.position.set(-0.01, 0.245, 0);
+pulleyGroup.add(topArm);
+
+// Pulley wheel
+const wheelMesh = new THREE.Mesh(
+new THREE.CylinderGeometry(0.026, 0.026, 0.012, 24).rotateX(Math.PI / 2),
+new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+);
+wheelMesh.position.set(0.02, 0.22, 0);
+pulleyGroup.add(wheelMesh);
+
+// Ropes, load block and pull handle
+const ropeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.8 });
+const leftRope = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 8), ropeMat);
+const rightRope = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 8), ropeMat);
+pulleyGroup.add(leftRope, rightRope);
+
+const pulleyLoad = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.038, 0.038), loadBlockMat);
+pulleyGroup.add(pulleyLoad);
+
+const pullHandle = new THREE.Mesh(
+new THREE.CylinderGeometry(0.008, 0.008, 0.04, 16).rotateZ(Math.PI / 2),
+effortBlockMat
+);
+pulleyGroup.add(pullHandle);
+
+// WebXR hit-test variables
+let hitTestSource = null;
+let hitTestSourceRequested = false;
+
+// Tap the screen to place the model on the table
+const controller = renderer.xr.getController(0);
+controller.addEventListener('select', () => {
+if (reticle.visible && !placed) {
+labRoot.position.setFromMatrixPosition(reticle.matrix);
+labRoot.visible = true;
+reticle.visible = false;
+placed = true;
+promptText.textContent = 'Move sliders to test forces.';
+readoutEl.style.display = 'block';
+statusLine.style.display = 'block';
+controlsEl.style.display = 'flex';
+}
+});
+scene.add(controller);
+
+// UI listeners
+modeBtn.addEventListener('click', () => {
+if (mode === 'lever') {
+mode = 'pulley';
+modeBtn.textContent = 'Switch to Lever';
+leverGroup.visible = false;
+pulleyGroup.visible = true;
+distanceRow.style.display = 'none';
+} else {
+mode = 'lever';
+modeBtn.textContent = 'Switch to Pulley';
+leverGroup.visible = true;
+pulleyGroup.visible = false;
+distanceRow.style.display = 'flex';
+}
+});
+
+// Physics update
+function updatePhysics() {
+const effortDist = parseFloat(distSlider.value);
+const loadMass = parseFloat(loadSlider.value);
+const effortMass = parseFloat(effortSlider.value);
+
+distVal.textContent = `${effortDist.toFixed(2)} m`;
+loadVal.textContent = `${loadMass} kg`;
+effortVal.textContent = `${effortMass} kg`;
+
+// Block sizes grow slightly with mass for visual feedback
+const loadScale = 0.75 + loadMass * 0.06;
+const effortScale = 0.75 + effortMass * 0.06;
+
+const loadForceN = loadMass * G;
+const effortForceN = effortMass * G;
+
+if (mode === 'lever') {
+loadBlock.scale.setScalar(loadScale);
+effortBlock.scale.setScalar(effortScale);
+
+const effortPhysicalX = (effortDist / MAX_VIRTUAL_DIST) * BEAM_HALF_PHYSICAL;
+effortBlock.position.x = effortPhysicalX;
+
+// Torque balance: effort mass times effort distance against load mass times load distance
+const loadMoment = loadMass * FIXED_LOAD_DIST;
+const effortMoment = effortMass * effortDist;
+const netMoment = effortMoment - loadMoment;
+
+// Clamp the tilt to plus or minus 20 degrees
+const maxRad = THREE.MathUtils.degToRad(20);
+let targetAngle = 0;
+
+if (Math.abs(netMoment) < 0.02) {
+targetAngle = 0;
+statusLine.textContent = 'Balanced';
+statusLine.style.color = '#38bdf8';
+} else if (netMoment > 0) {
+targetAngle = -Math.min(maxRad, (netMoment / 3.0) * maxRad);
+statusLine.textContent = 'Effort wins';
+statusLine.style.color = '#22c55e';
+} else {
+targetAngle = Math.min(maxRad, (Math.abs(netMoment) / 3.0) * maxRad);
+statusLine.textContent = 'Load wins';
+statusLine.style.color = '#ef4444';
+}
+
+// Smooth movement toward the target angle
+currentBeamAngle += (targetAngle - currentBeamAngle) * 0.12;
+beamPivot.rotation.z = currentBeamAngle;
+
+readoutEl.innerHTML =
+`Load force: <b>${loadForceN.toFixed(1)} N</b> | Effort force: <b>${effortForceN.toFixed(1)} N</b>`;
+} else {
+// Pulley mode: mechanical advantage of 2, so needed effort is half the load force
+const requiredEffortN = loadForceN / 2;
+const netForce = effortForceN - requiredEffortN;
+
+let targetOffset = 0; // positive means the effort side pulls down and the load rises
+if (Math.abs(netForce) < 0.2) {
+targetOffset = 0;
+statusLine.textContent = 'Balanced';
+statusLine.style.color = '#38bdf8';
+} else if (netForce > 0) {
+targetOffset = 0.045;
+statusLine.textContent = 'Effort wins';
+statusLine.style.color = '#22c55e';
+} else {
+targetOffset = -0.045;
+statusLine.textContent = 'Load wins';
+statusLine.style.color = '#ef4444';
+}
+
+pulleyOffset += (targetOffset - pulleyOffset) * 0.12;
+wheelMesh.rotation.z = -pulleyOffset * 25;
+
+const wheelY = 0.22;
+const leftX = -0.004;
+const rightX = 0.044;
+
+const loadY = 0.10 + pulleyOffset;
+const handleY = 0.10 - pulleyOffset;
+
+pulleyLoad.scale.setScalar(loadScale);
+pulleyLoad.position.set(leftX, loadY, 0);
+pullHandle.position.set(rightX, handleY, 0);
+
+// Rope lengths change so the load side and pull side move by equal and opposite amounts
+const leftLen = Math.max(0.01, wheelY - loadY);
+leftRope.scale.set(1, leftLen, 1);
+leftRope.position.set(leftX, wheelY - leftLen / 2, 0);
+
+const rightLen = Math.max(0.01, wheelY - handleY);
+rightRope.scale.set(1, rightLen, 1);
+rightRope.position.set(rightX, wheelY - rightLen / 2, 0);
+
+readoutEl.innerHTML =
+`Load: <b>${loadForceN.toFixed(1)} N</b> | Needed effort: <b>${requiredEffortN.toFixed(1)} N</b> | Your effort: <b>${effortForceN.toFixed(1)} N</b>`;
+}
+}
+
+// Start WebXR immersive-ar session
+startBtn.addEventListener('click', async () => {
+if (!navigator.xr) {
+promptText.textContent = 'WebXR is not supported here.';
+return;
+}
+
+try {
+const session = await navigator.xr.requestSession('immersive-ar', {
+requiredFeatures: ['hit-test'],
+optionalFeatures: ['dom-overlay'],
+domOverlay: { root: document.getElementById('overlay') }
+});
+
+renderer.xr.setReferenceSpaceType('local');
+await renderer.xr.setSession(session);
+
+startWrap.style.display = 'none';
+promptText.textContent = 'Aim at table and tap screen.';
+
+session.addEventListener('end', () => {
+hitTestSourceRequested = false;
+hitTestSource = null;
+placed = false;
+labRoot.visible = false;
+controlsEl.style.display = 'none';
+readoutEl.style.display = 'none';
+statusLine.style.display = 'none';
+startWrap.style.display = 'flex';
+promptText.textContent = 'Tap Start AR to begin.';
+});
+} catch (err) {
+promptText.textContent = 'AR failed. Use Android Chrome.';
+}
+});
+
+// Main render loop
+renderer.setAnimationLoop((timestamp, frame) => {
+if (frame) {
+const referenceSpace = renderer.xr.getReferenceSpace();
+const session = renderer.xr.getSession();
+
+if (!hitTestSourceRequested) {
+session.requestReferenceSpace('viewer').then((viewerSpace) => {
+session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+hitTestSource = source;
+});
+});
+hitTestSourceRequested = true;
+}
+
+if (hitTestSource && !placed) {
+const hitTestResults = frame.getHitTestResults(hitTestSource);
+if (hitTestResults.length > 0) {
+const hit = hitTestResults[0];
+reticle.visible = true;
+reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
+} else {
+reticle.visible = false;
+}
+}
+}
+
+if (placed) {
+updatePhysics();
+}
+
+renderer.render(scene, camera);
+});
+
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>

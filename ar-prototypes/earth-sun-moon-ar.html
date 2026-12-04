@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NLCS Jeju Year 5: Earth, Sun and Moon AR</title>
+<style>
+* {
+box-sizing: border-box;
+user-select: none;
+-webkit-user-select: none;
+}
+body {
+margin: 0;
+padding: 0;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+background-color: #0b0f19;
+color: #ffffff;
+overflow: hidden;
+}
+/* Landing screen before AR starts */
+#landing-screen {
+position: fixed;
+inset: 0;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+padding: 24px;
+text-align: center;
+background: radial-gradient(circle at center, #1a243b 0%, #0b0f19 100%);
+z-index: 10;
+}
+h1 {
+font-size: 28px;
+margin-bottom: 12px;
+color: #ffd166;
+}
+p {
+font-size: 20px;
+line-height: 1.4;
+max-width: 420px;
+margin-bottom: 24px;
+}
+.primary-btn {
+font-size: 22px;
+font-weight: bold;
+padding: 16px 32px;
+border: none;
+border-radius: 12px;
+background-color: #06d6a0;
+color: #0b0f19;
+cursor: pointer;
+box-shadow: 0 4px 15px rgba(6, 214, 160, 0.4);
+}
+.primary-btn:disabled {
+background-color: #555;
+color: #999;
+box-shadow: none;
+}
+/* WebXR DOM overlay */
+#ar-overlay {
+display: none;
+position: fixed;
+inset: 0;
+pointer-events: none;
+flex-direction: column;
+justify-content: space-between;
+padding: 16px;
+z-index: 20;
+}
+/* Top HUD */
+.hud-top {
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 8px;
+}
+#prompt-banner {
+background: rgba(11, 15, 25, 0.85);
+border: 2px solid #ffd166;
+border-radius: 12px;
+padding: 10px 18px;
+font-size: 20px;
+font-weight: bold;
+color: #ffd166;
+text-align: center;
+}
+#status-panel {
+display: none;
+background: rgba(11, 15, 25, 0.85);
+border-radius: 12px;
+padding: 10px 16px;
+font-size: 19px;
+font-weight: 600;
+gap: 16px;
+justify-content: center;
+flex-wrap: wrap;
+}
+.badge-day {
+color: #ffd166;
+}
+.badge-night {
+color: #8ecae6;
+}
+/* Bottom controls */
+#controls-panel {
+display: none;
+pointer-events: auto;
+background: rgba(11, 15, 25, 0.88);
+border-radius: 16px;
+padding: 14px;
+flex-direction: column;
+gap: 12px;
+max-width: 500px;
+width: 100%;
+margin: 0 auto;
+}
+.btn-row {
+display: flex;
+gap: 8px;
+justify-content: space-between;
+}
+.ctrl-btn {
+flex: 1;
+font-size: 18px;
+font-weight: bold;
+padding: 12px 8px;
+border: none;
+border-radius: 10px;
+background-color: #118ab2;
+color: #ffffff;
+cursor: pointer;
+}
+.ctrl-btn.secondary {
+background-color: #ef476f;
+}
+.slider-group {
+display: flex;
+flex-direction: column;
+gap: 4px;
+font-size: 18px;
+}
+.slider-header {
+display: flex;
+justify-content: space-between;
+font-weight: 600;
+}
+input[type="range"] {
+width: 100%;
+height: 28px;
+accent-color: #06d6a0;
+}
+</style>
+
+<!-- Loads three.js r160 (3D rendering library) as an ES module -->
+<script type="importmap">
+{
+"imports": {
+"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+}
+}
+</script>
+</head>
+<body>
+
+<!-- Landing screen -->
+<div id="landing-screen">
+<h1>NLCS Jeju Year 5 Space</h1>
+<p>Explore day, night, and orbits right on your classroom table.</p>
+<button id="start-ar-btn" class="primary-btn">Start AR</button>
+<p id="support-msg" style="font-size: 18px; color: #ef476f; margin-top: 16px;"></p>
+</div>
+
+<!-- WebXR DOM overlay -->
+<div id="ar-overlay">
+<div class="hud-top">
+<div id="prompt-banner">Point camera at table to find a flat spot.</div>
+<div id="status-panel">
+<span id="day-counter">Day: 0.0</span>
+<span id="day-night-indicator" class="badge-day">Facing you: Day</span>
+</div>
+</div>
+
+<div id="controls-panel">
+<div class="btn-row">
+<button id="play-pause-btn" class="ctrl-btn">Pause</button>
+<button id="orbit-toggle-btn" class="ctrl-btn">Hide Moon Path</button>
+<button id="reset-btn" class="ctrl-btn secondary">Reset</button>
+</div>
+
+<div class="slider-group">
+<div class="slider-header">
+<label for="speed-slider">Time Speed</label>
+<span id="speed-val">1x</span>
+</div>
+<input type="range" id="speed-slider" min="1" max="100" value="1" step="1">
+</div>
+
+<div class="slider-group">
+<div class="slider-header">
+<label for="tilt-slider">Earth Tilt</label>
+<span id="tilt-val">23.5°</span>
+</div>
+<input type="range" id="tilt-slider" min="0" max="30" value="23.5" step="0.5">
+</div>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// UI elements
+const landingScreen = document.getElementById('landing-screen');
+const startArBtn = document.getElementById('start-ar-btn');
+const supportMsg = document.getElementById('support-msg');
+const arOverlay = document.getElementById('ar-overlay');
+const promptBanner = document.getElementById('prompt-banner');
+const statusPanel = document.getElementById('status-panel');
+const controlsPanel = document.getElementById('controls-panel');
+const dayCounterEl = document.getElementById('day-counter');
+const dayNightEl = document.getElementById('day-night-indicator');
+
+const playPauseBtn = document.getElementById('play-pause-btn');
+const orbitToggleBtn = document.getElementById('orbit-toggle-btn');
+const resetBtn = document.getElementById('reset-btn');
+const speedSlider = document.getElementById('speed-slider');
+const speedValEl = document.getElementById('speed-val');
+const tiltSlider = document.getElementById('tilt-slider');
+const tiltValEl = document.getElementById('tilt-val');
+
+// three.js and WebXR variables
+let camera, scene, renderer;
+let reticle;
+let solarSystemGroup;
+let earthOrbitPivot, earthTiltGroup, earthMesh;
+let moonOrbitPivot, moonMesh, moonOrbitLine;
+let sunMesh, sunLight;
+
+let hitTestSource = null;
+let hitTestSourceRequested = false;
+let isPlaced = false;
+
+// Simulation physics state
+// Base rate: 1x speed = 1 simulated hour per 2 real seconds, so students can watch Earth spin
+// while the 24 hour, 365 day and 27.3 day ratios stay exact.
+const BASE_SIM_HOURS_PER_REAL_SEC = 0.5;
+const EARTH_ROTATION_PERIOD_HOURS = 24.0;
+const EARTH_ORBIT_PERIOD_HOURS = 365.0 * 24.0;
+const MOON_ORBIT_PERIOD_HOURS = 27.3 * 24.0;
+
+let isPlaying = true;
+let timeMultiplier = 1;
+let axialTiltDeg = 23.5;
+let showMoonOrbit = true;
+let elapsedSimHours = 0;
+let lastFrameTime = 0;
+
+// Check WebXR support
+if ('xr' in navigator) {
+navigator.xr.isSessionSupported('immersive-ar').then((supported) => {
+if (!supported) {
+startArBtn.disabled = true;
+supportMsg.textContent = 'AR is not supported on this device or browser.';
+}
+});
+} else {
+startArBtn.disabled = true;
+supportMsg.textContent = 'WebXR is not available. Use Android Chrome over HTTPS.';
+}
+
+initScene();
+
+function initScene() {
+scene = new THREE.Scene();
+camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
+renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// Soft ambient fill so the night side of Earth stays faintly visible
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.25);
+scene.add(ambientLight);
+
+// Placement reticle (target ring)
+const reticleGeo = new THREE.RingGeometry(0.08, 0.10, 32).rotateX(-Math.PI / 2);
+const reticleMat = new THREE.MeshBasicMaterial({ color: 0x06d6a0 });
+reticle = new THREE.Mesh(reticleGeo, reticleMat);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// Solar system group, hidden until placed on the table
+solarSystemGroup = new THREE.Group();
+solarSystemGroup.visible = false;
+scene.add(solarSystemGroup);
+
+// 1. The Sun (offset to one side of the system origin)
+const sunRadius = 0.14;
+const sunGeo = new THREE.SphereGeometry(sunRadius, 32, 32);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 });
+sunMesh = new THREE.Mesh(sunGeo, sunMat);
+sunMesh.position.set(0, sunRadius + 0.05, 0);
+solarSystemGroup.add(sunMesh);
+
+// Light source inside the Sun
+sunLight = new THREE.PointLight(0xffffff, 3.5, 10, 0.5);
+sunLight.position.copy(sunMesh.position);
+solarSystemGroup.add(sunLight);
+
+// 2. Earth orbit pivot (centred on the Sun)
+earthOrbitPivot = new THREE.Group();
+earthOrbitPivot.position.copy(sunMesh.position);
+solarSystemGroup.add(earthOrbitPivot);
+
+const earthOrbitRadius = 0.55;
+
+// Orbit ring for spatial context
+const earthOrbitPoints = [];
+for (let i = 0; i <= 64; i++) {
+const theta = (i / 64) * Math.PI * 2;
+earthOrbitPoints.push(new THREE.Vector3(Math.cos(theta) * earthOrbitRadius, 0, Math.sin(theta) * earthOrbitRadius));
+}
+const earthOrbitGeo = new THREE.BufferGeometry().setFromPoints(earthOrbitPoints);
+const earthOrbitLine = new THREE.Line(
+earthOrbitGeo,
+new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 })
+);
+earthOrbitPivot.add(earthOrbitLine);
+
+// Earth tilt group positioned along Earth's orbit
+earthTiltGroup = new THREE.Group();
+earthTiltGroup.position.set(earthOrbitRadius, 0, 0);
+earthTiltGroup.rotation.z = THREE.MathUtils.degToRad(axialTiltDeg);
+earthOrbitPivot.add(earthTiltGroup);
+
+// 3. The Earth (20 cm diameter, so radius 0.10 metres)
+const earthRadius = 0.10;
+const earthGeo = new THREE.SphereGeometry(earthRadius, 48, 48);
+const textureLoader = new THREE.TextureLoader();
+const earthTexture = textureLoader.load(
+'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/textures/planets/earth_atmos_2048.jpg'
+);
+earthTexture.colorSpace = THREE.SRGBColorSpace;
+
+const earthMat = new THREE.MeshStandardMaterial({
+map: earthTexture,
+roughness: 0.7,
+metalness: 0.1
+});
+earthMesh = new THREE.Mesh(earthGeo, earthMat);
+earthTiltGroup.add(earthMesh);
+
+// North-South axis line through Earth
+const axisGeo = new THREE.BufferGeometry().setFromPoints([
+new THREE.Vector3(0, -0.14, 0),
+new THREE.Vector3(0, 0.14, 0)
+]);
+const axisLine = new THREE.Line(
+axisGeo,
+new THREE.LineBasicMaterial({ color: 0xffd166 })
+);
+earthTiltGroup.add(axisLine);
+
+// 4. Moon orbit pivot (centred on Earth)
+moonOrbitPivot = new THREE.Group();
+moonOrbitPivot.position.set(earthOrbitRadius, 0, 0);
+earthOrbitPivot.add(moonOrbitPivot);
+
+const moonOrbitRadius = 0.20;
+const moonPoints = [];
+for (let i = 0; i <= 64; i++) {
+const theta = (i / 64) * Math.PI * 2;
+moonPoints.push(new THREE.Vector3(Math.cos(theta) * moonOrbitRadius, 0, Math.sin(theta) * moonOrbitRadius));
+}
+const moonOrbitGeo = new THREE.BufferGeometry().setFromPoints(moonPoints);
+moonOrbitLine = new THREE.Line(
+moonOrbitGeo,
+new THREE.LineBasicMaterial({ color: 0x8ecae6 })
+);
+moonOrbitPivot.add(moonOrbitLine);
+
+// 5. The Moon (5.4 cm diameter, so radius 0.027 metres)
+const moonRadius = 0.027;
+const moonGeo = new THREE.SphereGeometry(moonRadius, 24, 24);
+const moonMat = new THREE.MeshStandardMaterial({
+color: 0xcccccc,
+roughness: 0.9
+});
+moonMesh = new THREE.Mesh(moonGeo, moonMat);
+moonMesh.position.set(moonOrbitRadius, 0, 0);
+moonOrbitPivot.add(moonMesh);
+
+// Screen tap inside AR places the model
+const controller = renderer.xr.getController(0);
+controller.addEventListener('select', onSelect);
+scene.add(controller);
+}
+
+// Start AR session
+startArBtn.addEventListener('click', async () => {
+try {
+const session = await navigator.xr.requestSession('immersive-ar', {
+requiredFeatures: ['hit-test'],
+optionalFeatures: ['dom-overlay'],
+domOverlay: { root: arOverlay }
+});
+
+renderer.xr.setReferenceSpaceType('local');
+await renderer.xr.setSession(session);
+
+landingScreen.style.display = 'none';
+arOverlay.style.display = 'flex';
+lastFrameTime = performance.now();
+
+session.addEventListener('end', () => {
+landingScreen.style.display = 'flex';
+arOverlay.style.display = 'none';
+isPlaced = false;
+solarSystemGroup.visible = false;
+hitTestSourceRequested = false;
+hitTestSource = null;
+});
+
+renderer.setAnimationLoop(render);
+} catch (err) {
+supportMsg.textContent = 'Could not start AR: ' + err.message;
+}
+});
+
+// Place the solar system when the student taps the reticle
+function onSelect() {
+if (reticle.visible && !isPlaced) {
+// Offset so Earth, which sits 0.55 m along X, lands near the reticle
+const reticlePos = new THREE.Vector3();
+reticlePos.setFromMatrixPosition(reticle.matrix);
+
+solarSystemGroup.position.set(reticlePos.x - 0.55, reticlePos.y, reticlePos.z);
+solarSystemGroup.visible = true;
+reticle.visible = false;
+isPlaced = true;
+
+promptBanner.textContent = 'Watch Earth spin and orbit the Sun!';
+statusPanel.style.display = 'flex';
+controlsPanel.style.display = 'flex';
+}
+}
+
+// UI control listeners
+playPauseBtn.addEventListener('click', () => {
+isPlaying = !isPlaying;
+playPauseBtn.textContent = isPlaying ? 'Pause' : 'Play';
+});
+
+speedSlider.addEventListener('input', (e) => {
+timeMultiplier = parseFloat(e.target.value);
+speedValEl.textContent = `${timeMultiplier}x`;
+});
+
+tiltSlider.addEventListener('input', (e) => {
+axialTiltDeg = parseFloat(e.target.value);
+tiltValEl.textContent = `${axialTiltDeg.toFixed(1)}°`;
+earthTiltGroup.rotation.z = THREE.MathUtils.degToRad(axialTiltDeg);
+});
+
+orbitToggleBtn.addEventListener('click', () => {
+showMoonOrbit = !showMoonOrbit;
+moonOrbitLine.visible = showMoonOrbit;
+orbitToggleBtn.textContent = showMoonOrbit ? 'Hide Moon Path' : 'Show Moon Path';
+});
+
+resetBtn.addEventListener('click', () => {
+isPlaced = false;
+solarSystemGroup.visible = false;
+statusPanel.style.display = 'none';
+controlsPanel.style.display = 'none';
+promptBanner.textContent = 'Tap the green ring to place Earth.';
+});
+
+// Physics update and day or night readout
+function updateSimulation(deltaSeconds) {
+if (!isPlaced) return;
+
+if (isPlaying) {
+elapsedSimHours += deltaSeconds * BASE_SIM_HOURS_PER_REAL_SEC * timeMultiplier;
+}
+
+// Angle = 360 x elapsed simulated time / period
+const earthSpinAngle = THREE.MathUtils.degToRad(
+(360 * elapsedSimHours) / EARTH_ROTATION_PERIOD_HOURS
+);
+const earthOrbitAngle = THREE.MathUtils.degToRad(
+(360 * elapsedSimHours) / EARTH_ORBIT_PERIOD_HOURS
+);
+const moonOrbitAngle = THREE.MathUtils.degToRad(
+(360 * elapsedSimHours) / MOON_ORBIT_PERIOD_HOURS
+);
+
+earthMesh.rotation.y = earthSpinAngle;
+earthOrbitPivot.rotation.y = earthOrbitAngle;
+moonOrbitPivot.rotation.y = moonOrbitAngle;
+
+const simulatedDays = elapsedSimHours / 24.0;
+dayCounterEl.textContent = `Day: ${simulatedDays.toFixed(1)}`;
+
+// Is the side of Earth facing the viewer in day or night?
+const earthWorldPos = new THREE.Vector3();
+const sunWorldPos = new THREE.Vector3();
+const cameraWorldPos = new THREE.Vector3();
+
+earthTiltGroup.getWorldPosition(earthWorldPos);
+sunMesh.getWorldPosition(sunWorldPos);
+camera.getWorldPosition(cameraWorldPos);
+
+const earthToSun = sunWorldPos.sub(earthWorldPos).normalize();
+const earthToViewer = cameraWorldPos.sub(earthWorldPos).normalize();
+
+// Positive dot product means the viewer sees the sunlit side
+const facingSunDot = earthToSun.dot(earthToViewer);
+if (facingSunDot > 0) {
+dayNightEl.textContent = 'Facing you: Day';
+dayNightEl.className = 'badge-day';
+} else {
+dayNightEl.textContent = 'Facing you: Night';
+dayNightEl.className = 'badge-night';
+}
+}
+
+// Main WebXR render loop
+function render(timestamp, frame) {
+const deltaSeconds = (timestamp - lastFrameTime) / 1000;
+lastFrameTime = timestamp;
+
+if (frame) {
+const referenceSpace = renderer.xr.getReferenceSpace();
+const session = renderer.xr.getSession();
+
+if (!hitTestSourceRequested) {
+session.requestReferenceSpace('viewer').then((viewerSpace) => {
+session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+hitTestSource = source;
+});
+});
+hitTestSourceRequested = true;
+}
+
+if (hitTestSource && !isPlaced) {
+const hitTestResults = frame.getHitTestResults(hitTestSource);
+if (hitTestResults.length > 0) {
+const hit = hitTestResults[0];
+reticle.visible = true;
+reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
+promptBanner.textContent = 'Tap the green ring to place Earth.';
+} else {
+reticle.visible = false;
+promptBanner.textContent = 'Move phone slowly over the empty table.';
+}
+}
+}
+
+updateSimulation(deltaSeconds);
+renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>
