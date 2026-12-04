@@ -474,16 +474,33 @@ sphereMat.color.setHex(0xf97316);
 }
 }
 
-btnSolid.addEventListener('click', () => setTemperature(-10));
-btnLiquid.addEventListener('click', () => setTemperature(25));
-btnGas.addEventListener('click', () => setTemperature(110));
+// If no surface has been tapped yet, put the particle box in front of the viewer
+// so the controls always have a visible effect
+function ensurePlaced() {
+if (isPlaced) return;
+const viewDir = new THREE.Vector3();
+const viewPos = new THREE.Vector3();
+camera.getWorldDirection(viewDir);
+camera.getWorldPosition(viewPos);
+viewPos.addScaledVector(viewDir, 0.6);
+viewPos.y -= 0.4;
+simGroup.position.copy(viewPos);
+simGroup.visible = true;
+isPlaced = true;
+promptBanner.textContent = 'Heat or cool particles to change state.';
+}
+
+btnSolid.addEventListener('click', () => { ensurePlaced(); setTemperature(-10); });
+btnLiquid.addEventListener('click', () => { ensurePlaced(); setTemperature(25); });
+btnGas.addEventListener('click', () => { ensurePlaced(); setTemperature(110); });
 
 tempSlider.addEventListener('input', (e) => {
+ensurePlaced();
 setTemperature(Number(e.target.value));
 });
 
-coolBtn.addEventListener('click', () => setTemperature(temperatureC - 10));
-heatBtn.addEventListener('click', () => setTemperature(temperatureC + 10));
+coolBtn.addEventListener('click', () => { ensurePlaced(); setTemperature(temperatureC - 10); });
+heatBtn.addEventListener('click', () => { ensurePlaced(); setTemperature(temperatureC + 10); });
 
 playPauseBtn.addEventListener('click', () => {
 isPaused = !isPaused;
@@ -638,7 +655,9 @@ landingScreen.style.display = 'flex';
 
 const controller = renderer.xr.getController(0);
 controller.addEventListener('select', () => {
-if (reticle.visible) {
+if (!reticle.visible && !isPlaced) {
+ensurePlaced();
+} else if (reticle.visible) {
 simGroup.position.setFromMatrixPosition(reticle.matrix);
 simGroup.visible = true;
 if (!isPlaced) {

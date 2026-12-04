@@ -714,11 +714,20 @@ closeUpGroup.add(closeUpSpin);
 // Place it about 70 cm in front of the viewer, slightly below eye level
 const viewDir = new THREE.Vector3();
 const viewPos = new THREE.Vector3();
+const cameraWorldPos = new THREE.Vector3();
 camera.getWorldDirection(viewDir);
-camera.getWorldPosition(viewPos);
-viewPos.addScaledVector(viewDir, 0.7);
+camera.getWorldPosition(cameraWorldPos);
+viewPos.copy(cameraWorldPos).addScaledVector(viewDir, 0.7);
 viewPos.y -= 0.15;
 closeUpGroup.position.copy(viewPos);
+
+// The Sun light lives in the hidden system group, so add a key light here.
+// It comes from behind the viewer, so the daylit side faces you and spins round to night.
+const keyLight = new THREE.DirectionalLight(0xfff6dc, 2.4);
+const toViewer = new THREE.Vector3().subVectors(cameraWorldPos, viewPos).normalize();
+keyLight.position.copy(toViewer).add(new THREE.Vector3(0.5, 0.4, 0)).normalize();
+closeUpGroup.add(keyLight);
+closeUpGroup.add(keyLight.target);
 
 scene.add(closeUpGroup);
 closeUpInfo = info;
