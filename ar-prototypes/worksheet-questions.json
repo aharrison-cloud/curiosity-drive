@@ -1,0 +1,7 @@
+[
+  {"label": "moon-new-moon", "page": "moon-phases-eclipses-ar.html", "question": "When the Moon is between the Earth and the Sun, what phase is it?", "answer": "New Moon"},
+  {"label": "moon-full-moon", "page": "moon-phases-eclipses-ar.html", "question": "What phase is the Moon in when the Earth is between the Sun and the Moon?", "answer": "Full Moon"},
+  {"label": "earth-rotation", "page": "earth-sun-moon-ar.html", "question": "How many hours does the Earth take to spin once on its axis?", "answer": "24", "tol": "0.5", "unit": "hours"},
+  {"label": "solar-largest-planet", "page": "solar-system-ar.html", "question": "Which planet is the largest in the solar system?", "answer": "Jupiter"},
+  {"label": "water-freezing", "page": "states-of-matter-ar.html", "question": "At what temperature does water freeze?", "answer": "0", "tol": "0.5", "unit": "°C"}
+]
