@@ -1,0 +1,3 @@
+first_name,title,description,model_file,ios_file,year
+Sample,Red cube,"A sample model to test the gallery. Replace with a student model.",models/sample-cube.glb,,5
+Sample,Blue pyramid,"A second sample model. Students will replace these with their own.",models/sample-pyramid.glb,,5
