@@ -3,39 +3,66 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Student AR Gallery</title>
+<title>Year 5 Science Gallery | NLCS Jeju</title>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <style>
-body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #f4f5f8; color: #1d1f24; }
-header { padding: 18px 16px 6px; }
-h1 { margin: 0 0 4px; font-size: 24px; }
-header p { margin: 0; color: #555; }
-#status { padding: 12px 16px; color: #555; }
-.grid { display: grid; gap: 16px; padding: 12px 16px 32px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.card { background: #fff; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); overflow: hidden; display: flex; flex-direction: column; }
-model-viewer { width: 100%; height: 240px; background: #e9ecf3; }
-.info { padding: 12px 14px 16px; }
-.info h2 { margin: 0 0 2px; font-size: 18px; }
-.by { margin: 0 0 8px; color: #666; font-size: 14px; }
-.info p { margin: 0; font-size: 15px; }
-.tag { display: inline-block; margin-top: 8px; font-size: 13px; color: #2d6cdf; }
+:root { --wall: #15171c; --ink: #ece7dc; --muted: #9c978b; --mat: #f3efe6; --accent: #c9a96a; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--ink); font-family: Georgia, 'Times New Roman', serif;
+  background: radial-gradient(ellipse at top, #22252c 0%, var(--wall) 60%, #0d0e11 100%) fixed;
+  min-height: 100vh;
+}
+header { text-align: center; padding: 44px 16px 22px; }
+.kicker { letter-spacing: 0.32em; text-transform: uppercase; font-size: 12px; color: var(--accent); }
+h1 { font-weight: normal; font-size: 40px; margin: 10px 0 8px; }
+header p { margin: 0 auto; max-width: 620px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.rule { width: 90px; height: 1px; background: var(--accent); margin: 22px auto 0; }
+#status { text-align: center; color: var(--muted); padding: 24px 16px; }
+.wall {
+  display: grid; gap: 56px 44px; padding: 36px clamp(16px, 5vw, 64px) 72px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  max-width: 1280px; margin: 0 auto;
+}
+.piece { display: flex; flex-direction: column; align-items: center; }
+.frame {
+  width: 100%; padding: 16px; background: var(--mat); border-radius: 3px;
+  box-shadow: 0 0 0 10px #2a2d35, 0 0 0 11px #0c0d10, 0 18px 40px rgba(0,0,0,0.55);
+}
+.frame model-viewer {
+  width: 100%; height: 250px; display: block;
+  background: radial-gradient(ellipse at 50% 35%, #ffffff 0%, #e4e0d6 100%);
+}
+.plaque {
+  margin-top: 26px; width: 100%; max-width: 360px; background: #1d2026; border: 1px solid #3a3e48;
+  padding: 16px 18px; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: start;
+}
+.plaque h2 { font-weight: normal; font-size: 21px; margin: 0 0 4px; }
+.artist { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+.plaque p.desc { margin: 0; font-size: 14px; line-height: 1.5; color: #c8c3b8; }
+.qrs { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.qr { text-align: center; font: 11px system-ui, sans-serif; color: var(--muted); }
+.qr canvas { display: block; background: #fff; padding: 4px; border-radius: 4px; }
+.qr-note { font: 12px system-ui, sans-serif; color: var(--muted); max-width: 110px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Student AR Gallery</h1>
-  <p>Open a model in AR on an Android tablet (ARCore) or an iPad (Quick Look).</p>
+  <div class="kicker">NLCS Jeju · Junior School Science</div>
+  <h1>Year 5 Science Gallery</h1>
+  <p>Each piece is a student model. Turn it with your finger, then tap View in AR to place it in your room, or scan the code to open it straight in AR on your own device.</p>
+  <div class="rule"></div>
 </header>
-<div id="status">Loading models...</div>
-<main class="grid" id="grid"></main>
+<div id="status">Hanging the work...</div>
+<main class="wall" id="wall"></main>
 
 <script>
 // Paste the "Publish to web" CSV link of the gallery Google Sheet here.
-// Leave it empty to show the sample models in gallery-data.csv.
+// Leave it empty to show the sample pieces in gallery-data.csv.
 const SHEET_CSV_URL = '';
 const LOCAL_CSV_URL = 'gallery-data.csv';
 
-// Minimal CSV parser that handles quoted fields with commas.
 function parseCSV(text) {
   const rows = [];
   let row = [], field = '', inQuotes = false;
@@ -59,10 +86,38 @@ function parseCSV(text) {
     .map(r => Object.fromEntries(headers.map((h, i) => [h, (r[i] || '').trim()])));
 }
 
-function makeCard(item) {
-  const card = document.createElement('article');
-  card.className = 'card';
+// Scene Viewer link: scanning it on an Android phone opens the model straight in AR.
+function androidArLink(modelUrl, title) {
+  return 'https://arvr.google.com/scene-viewer/1.0?file=' + encodeURIComponent(modelUrl) +
+         '&mode=ar_only&title=' + encodeURIComponent(title || 'Student model');
+}
 
+function qrBlock(label, url) {
+  const wrap = document.createElement('div');
+  wrap.className = 'qr';
+  const canvas = document.createElement('canvas');
+  const caption = document.createElement('div');
+  caption.textContent = label;
+  wrap.append(canvas, caption);
+  if (window.QRCode) {
+    QRCode.toCanvas(canvas, url, { width: 104, margin: 1, color: { dark: '#111111', light: '#ffffff' } }, err => {
+      if (err) wrap.replaceChildren(document.createTextNode('Code unavailable'));
+    });
+  } else {
+    wrap.replaceChildren(document.createTextNode('Code needs internet'));
+  }
+  return wrap;
+}
+
+function makePiece(item) {
+  const abs = new URL(item.model_file, location.href).href;
+  const title = item.title || 'Untitled model';
+
+  const piece = document.createElement('article');
+  piece.className = 'piece';
+
+  const frame = document.createElement('div');
+  frame.className = 'frame';
   const viewer = document.createElement('model-viewer');
   viewer.setAttribute('src', item.model_file);
   if (item.ios_file) viewer.setAttribute('ios-src', item.ios_file);
@@ -71,39 +126,49 @@ function makeCard(item) {
   viewer.setAttribute('camera-controls', '');
   viewer.setAttribute('auto-rotate', '');
   viewer.setAttribute('shadow-intensity', '0.6');
-  viewer.setAttribute('alt', item.title || 'Student model');
-
+  viewer.setAttribute('alt', title);
   const ar = document.createElement('button');
   ar.slot = 'ar-button';
   ar.textContent = 'View in AR';
-  ar.style.cssText = 'position:absolute;bottom:12px;right:12px;padding:8px 12px;border:0;border-radius:8px;background:#2d6cdf;color:#fff;font:600 14px system-ui';
+  ar.style.cssText = 'position:absolute;bottom:12px;left:50%;transform:translateX(-50%);padding:9px 16px;border:0;border-radius:2px;background:#c9a96a;color:#15171c;font:600 14px Georgia,serif;letter-spacing:0.05em;cursor:pointer';
   viewer.appendChild(ar);
+  frame.appendChild(viewer);
 
-  const info = document.createElement('div');
-  info.className = 'info';
+  const plaque = document.createElement('div');
+  plaque.className = 'plaque';
+  const text = document.createElement('div');
   const h = document.createElement('h2');
-  h.textContent = item.title || 'Untitled model';
+  h.textContent = title;
   const by = document.createElement('p');
-  by.className = 'by';
-  by.textContent = (item.first_name ? item.first_name : 'Student') + (item.year ? ' · Year ' + item.year : '');
+  by.className = 'artist';
+  by.textContent = (item.first_name || 'Student') + (item.year ? ' · Year ' + item.year : '');
   const desc = document.createElement('p');
+  desc.className = 'desc';
   desc.textContent = item.description || '';
-  info.append(h, by, desc);
+  text.append(h, by, desc);
 
-  card.append(viewer, info);
-  return card;
+  const qrs = document.createElement('div');
+  qrs.className = 'qrs';
+  qrs.appendChild(qrBlock('Android AR', androidArLink(abs, title)));
+  if (item.ios_file) {
+    const iosAbs = new URL(item.ios_file, location.href).href;
+    qrs.appendChild(qrBlock('iPad AR', iosAbs));
+  }
+
+  plaque.append(text, qrs);
+  piece.append(frame, plaque);
+  return piece;
 }
 
 async function load() {
   const status = document.getElementById('status');
-  const grid = document.getElementById('grid');
+  const wall = document.getElementById('wall');
   try {
-    const url = SHEET_CSV_URL || LOCAL_CSV_URL;
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(SHEET_CSV_URL || LOCAL_CSV_URL, { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const items = parseCSV(await res.text());
-    status.textContent = items.length ? '' : 'No models yet.';
-    items.forEach(item => grid.appendChild(makeCard(item)));
+    status.textContent = items.length ? '' : 'The wall is empty for now.';
+    items.forEach(item => wall.appendChild(makePiece(item)));
   } catch (err) {
     status.textContent = 'Could not load the gallery: ' + err.message;
   }
