@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NLCS Jeju Year 5: Moon Phases and Eclipses AR</title>
+<style>
+* {
+box-sizing: border-box;
+user-select: none;
+-webkit-user-select: none;
+}
+body {
+margin: 0;
+padding: 0;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+background-color: #0b0f19;
+color: #ffffff;
+overflow: hidden;
+}
+/* Landing screen before AR starts */
+#landing-screen {
+position: fixed;
+inset: 0;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+padding: 24px;
+text-align: center;
+background: radial-gradient(circle at center, #1a243b 0%, #0b0f19 100%);
+z-index: 10;
+}
+h1 {
+font-size: 28px;
+margin-bottom: 12px;
+color: #ffd166;
+}
+p {
+font-size: 20px;
+line-height: 1.4;
+max-width: 420px;
+margin-bottom: 24px;
+}
+.primary-btn {
+font-size: 22px;
+font-weight: bold;
+padding: 16px 32px;
+border: none;
+border-radius: 12px;
+background-color: #06d6a0;
+color: #0b0f19;
+cursor: pointer;
+box-shadow: 0 4px 15px rgba(6, 214, 160, 0.4);
+}
+.primary-btn:disabled {
+background-color: #555;
+color: #999;
+box-shadow: none;
+}
+/* WebXR DOM overlay */
+#ar-overlay {
+display: none;
+position: fixed;
+inset: 0;
+pointer-events: none;
+flex-direction: column;
+justify-content: space-between;
+padding: 16px;
+z-index: 20;
+}
+/* Top HUD */
+.hud-top {
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 8px;
+}
+#prompt-banner {
+background: rgba(11, 15, 25, 0.85);
+border: 2px solid #ffd166;
+border-radius: 12px;
+padding: 10px 18px;
+font-size: 20px;
+font-weight: bold;
+color: #ffd166;
+text-align: center;
+}
+#status-panel {
+display: none;
+background: rgba(11, 15, 25, 0.85);
+border-radius: 12px;
+padding: 10px 16px;
+font-size: 19px;
+font-weight: 600;
+gap: 16px;
+justify-content: center;
+flex-wrap: wrap;
+}
+.badge-day {
+color: #ffd166;
+}
+.badge-night {
+color: #8ecae6;
+}
+/* Bottom controls */
+#controls-panel {
+display: none;
+pointer-events: auto;
+background: rgba(11, 15, 25, 0.88);
+border-radius: 16px;
+padding: 14px;
+flex-direction: column;
+gap: 12px;
+max-width: 500px;
+width: 100%;
+margin: 0 auto;
+}
+.btn-row {
+display: flex;
+gap: 8px;
+justify-content: space-between;
+}
+.ctrl-btn {
+flex: 1;
+font-size: 18px;
+font-weight: bold;
+padding: 12px 8px;
+border: none;
+border-radius: 10px;
+background-color: #118ab2;
+color: #ffffff;
+cursor: pointer;
+}
+.ctrl-btn.secondary {
+background-color: #ef476f;
+}
+.slider-group {
+display: flex;
+flex-direction: column;
+gap: 4px;
+font-size: 18px;
+}
+.slider-header {
+display: flex;
+justify-content: space-between;
+font-weight: 600;
+}
+input[type="range"] {
+width: 100%;
+height: 28px;
+accent-color: #06d6a0;
+}
+
+body.text-hidden .ui-text { display: none !important; }
+
+body.text-hidden .ui-text { display: none !important; }
+#controls-panel { pointer-events: auto; }
+#eclipse-panel { background: rgba(11, 15, 25, 0.75); padding: 8px 14px; border-radius: 10px; font-size: 18px; text-align: center; max-width: 92%; }
+#eclipse-text.solar, #eclipse-text.lunar { color: #fde047; font-weight: bold; }
+</style>
+
+<!-- Loads three.js r160 (3D rendering library) as an ES module -->
+<script type="importmap">
+{
+"imports": {
+"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+}
+}
+</script>
+</head>
+<body>
+
+<!-- Landing screen -->
+<div id="landing-screen">
+<h1>Moon Phases and Eclipses</h1>
+<p>Place the Earth and Moon on your table, then move the Moon round to see its phases and eclipses.</p>
+<button id="start-ar-btn" class="primary-btn">Start AR</button>
+<p id="support-msg" style="font-size: 18px; color: #ef476f; margin-top: 16px;"></p>
+</div>
+
+<!-- WebXR DOM overlay -->
+<div id="ar-overlay">
+<div class="hud-top">
+<div id="prompt-banner" class="ui-text">Point camera at table to find a flat spot, then tap the ring.</div>
+<div id="status-panel" class="ui-text">
+<span id="phase-name">Phase: New Moon</span>
+<span id="lit-readout">0% lit</span>
+</div>
+<div id="eclipse-panel" class="ui-text">
+<span id="eclipse-text">No eclipse at this point in the orbit</span>
+</div>
+</div>
+
+<div id="controls-panel">
+<button id="toggle-text-btn" class="secondary">Hide text</button>
+<div class="btn-row">
+<button id="play-pause-btn" class="ctrl-btn">Pause</button>
+<button id="tilt-toggle-btn" class="ctrl-btn">Orbit Tilt: 5.1° ON</button>
+<button id="reset-btn" class="ctrl-btn secondary">Reset</button>
+</div>
+
+<div class="slider-group">
+<div class="slider-header">
+<label for="moon-slider">Moon Position</label>
+<span id="moon-val">0°</span>
+</div>
+<input type="range" id="moon-slider" min="0" max="359" value="0" step="1">
+</div>
+
+<div class="slider-group">
+<div class="slider-header">
+<label for="node-slider">Eclipse Season (Node)</label>
+<span id="node-val">40°</span>
+</div>
+<input type="range" id="node-slider" min="0" max="180" value="40" step="1">
+</div>
+
+<div class="slider-group">
+<div class="slider-header">
+<label for="speed-slider">Time Speed</label>
+<span id="speed-val">2x</span>
+</div>
+<input type="range" id="speed-slider" min="1" max="10" value="2" step="1">
+</div>
+</div>
+</div>
+
+<script type="module">
+// Hide or show the explanatory text so the model is easier to see
+const toggleTextBtn = document.getElementById('toggle-text-btn');
+toggleTextBtn.addEventListener('click', () => {
+const hidden = document.body.classList.toggle('text-hidden');
+toggleTextBtn.textContent = hidden ? 'Show text' : 'Hide text';
+});
+
+import * as THREE from 'three';
+
+// Model scale: Earth and Moon sizes keep their ratio, but the distances are not to scale
+const DEG = Math.PI / 180;
+const EARTH_RADIUS = 0.1;
+const MOON_RADIUS = 0.027;
+const MOON_ORBIT_RADIUS = 0.6;
+const SUN_DISTANCE = 1.4;
+const TILT_REAL_DEG = 5.1;      // real tilt of the Moon's orbit to the ecliptic
+const ECLIPSE_WINDOW_DEG = 1.2; // real limit: the shadow must pass within about 1.2 degrees of the Sun line
+
+const landingScreen = document.getElementById('landing-screen');
+const startArBtn = document.getElementById('start-ar-btn');
+const supportMsg = document.getElementById('support-msg');
+const arOverlay = document.getElementById('ar-overlay');
+const promptBanner = document.getElementById('prompt-banner');
+const phaseName = document.getElementById('phase-name');
+const litReadout = document.getElementById('lit-readout');
+const eclipseText = document.getElementById('eclipse-text');
+const eclipsePanel = document.getElementById('eclipse-panel');
+const playPauseBtn = document.getElementById('play-pause-btn');
+const tiltToggleBtn = document.getElementById('tilt-toggle-btn');
+const resetBtn = document.getElementById('reset-btn');
+const moonSlider = document.getElementById('moon-slider');
+const moonVal = document.getElementById('moon-val');
+const nodeSlider = document.getElementById('node-slider');
+const nodeVal = document.getElementById('node-val');
+const speedSlider = document.getElementById('speed-slider');
+const speedVal = document.getElementById('speed-val');
+
+// State
+let tiltOn = true;
+let playing = true;
+let moonLongitude = 0; // degrees from the Sun line: 0 is new Moon, 180 is full Moon
+let nodeDeg = 40;      // where the orbit crosses the ecliptic; near 0 or 180 means eclipse season
+let speed = 2;
+let isPlaced = false;
+let hitTestSource = null;
+let hitTestSourceRequested = false;
+let lastTime = null;
+
+// Renderer and scene
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Placement reticle (target ring)
+const reticle = new THREE.Mesh(
+new THREE.RingGeometry(0.08, 0.10, 32).rotateX(-Math.PI / 2),
+new THREE.MeshBasicMaterial({ color: 0x06d6a0 })
+);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// Everything that is placed on the table
+const systemGroup = new THREE.Group();
+systemGroup.visible = false;
+scene.add(systemGroup);
+
+// Sunlight comes along +X in the system frame, so the lit side always faces the Sun
+scene.add(new THREE.AmbientLight(0x3b4a6b, 0.35));
+const sunLight = new THREE.DirectionalLight(0xfff4e0, 3.0);
+sunLight.position.set(SUN_DISTANCE, 0, 0);
+sunLight.target.position.set(0, 0, 0);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -0.7;
+sunLight.shadow.camera.right = 0.7;
+sunLight.shadow.camera.top = 0.7;
+sunLight.shadow.camera.bottom = -0.7;
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 6;
+sunLight.shadow.bias = -0.0005;
+systemGroup.add(sunLight);
+systemGroup.add(sunLight.target);
+
+const sunBall = new THREE.Mesh(
+new THREE.SphereGeometry(0.14, 32, 32),
+new THREE.MeshBasicMaterial({ color: 0xffdd55 })
+);
+sunBall.position.set(SUN_DISTANCE, 0, 0);
+systemGroup.add(sunBall);
+
+const sunLine = new THREE.Line(
+new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(SUN_DISTANCE, 0, 0)]),
+new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.5 })
+);
+systemGroup.add(sunLine);
+
+// Earth and Moon using real surface images
+const earthTexture = new THREE.TextureLoader().load('textures/earth.jpg');
+earthTexture.colorSpace = THREE.SRGBColorSpace;
+const earthMesh = new THREE.Mesh(
+new THREE.SphereGeometry(EARTH_RADIUS, 64, 48),
+new THREE.MeshStandardMaterial({ map: earthTexture, roughness: 0.8, metalness: 0.0 })
+);
+earthMesh.castShadow = true;
+earthMesh.receiveShadow = true;
+systemGroup.add(earthMesh);
+
+const moonTexture = new THREE.TextureLoader().load('textures/moon.jpg');
+moonTexture.colorSpace = THREE.SRGBColorSpace;
+const moonMesh = new THREE.Mesh(
+new THREE.SphereGeometry(MOON_RADIUS, 48, 32),
+new THREE.MeshStandardMaterial({ map: moonTexture, roughness: 0.95, metalness: 0.0 })
+);
+moonMesh.castShadow = true;
+moonMesh.receiveShadow = true;
+systemGroup.add(moonMesh);
+
+// Orbit path, redrawn when the tilt or node changes
+let orbitLine = null;
+
+function currentTiltDeg() {
+return tiltOn ? TILT_REAL_DEG : 0;
+}
+
+// Latitude of the Moon above or below the Sun line, in degrees
+function moonLatitudeDeg(lambdaDeg) {
+return Math.asin(Math.sin(currentTiltDeg() * DEG) * Math.sin((lambdaDeg - nodeDeg) * DEG)) / DEG;
+}
+
+// Moon position in the system frame for a given longitude
+function moonPosition(lambdaDeg) {
+const beta = moonLatitudeDeg(lambdaDeg) * DEG;
+const lam = lambdaDeg * DEG;
+return new THREE.Vector3(
+MOON_ORBIT_RADIUS * Math.cos(beta) * Math.cos(lam),
+MOON_ORBIT_RADIUS * Math.sin(beta),
+MOON_ORBIT_RADIUS * Math.cos(beta) * Math.sin(lam)
+);
+}
+
+function rebuildOrbit() {
+if (orbitLine) {
+systemGroup.remove(orbitLine);
+orbitLine.geometry.dispose();
+}
+const points = [];
+for (let l = 0; l <= 360; l += 2) {
+points.push(moonPosition(l));
+}
+orbitLine = new THREE.Line(
+new THREE.BufferGeometry().setFromPoints(points),
+new THREE.LineBasicMaterial({ color: 0x94a3b8 })
+);
+systemGroup.add(orbitLine);
+}
+
+// Angle wrapped to the range -180 to 180
+function wrap180(a) {
+return ((((a % 360) + 540) % 360) - 180);
+}
+
+function phaseNameFor(lDeg) {
+const l = ((lDeg % 360) + 360) % 360;
+if (l < 10 || l >= 350) return 'New Moon';
+if (l < 80) return 'Waxing crescent';
+if (l < 100) return 'First quarter';
+if (l < 170) return 'Waxing gibbous';
+if (l < 190) return 'Full Moon';
+if (l < 260) return 'Waning gibbous';
+if (l < 280) return 'Last quarter';
+return 'Waning crescent';
+}
+
+// Returns 'solar', 'lunar' or null, using the Moon's position near new Moon and full Moon
+function eclipseState(lDeg) {
+const lat = Math.abs(moonLatitudeDeg(lDeg));
+const nearNew = Math.abs(wrap180(lDeg)) < 6;
+const nearFull = Math.abs(wrap180(lDeg - 180)) < 6;
+if (nearNew && lat < ECLIPSE_WINDOW_DEG) return 'solar';
+if (nearFull && lat < ECLIPSE_WINDOW_DEG) return 'lunar';
+return null;
+}
+
+function placeMoon() {
+const l = ((moonLongitude % 360) + 360) % 360;
+moonMesh.position.copy(moonPosition(l));
+}
+
+function updateReadouts() {
+const l = ((moonLongitude % 360) + 360) % 360;
+phaseName.textContent = 'Phase: ' + phaseNameFor(l);
+litReadout.textContent = Math.round(((1 - Math.cos(l * DEG)) / 2) * 100) + '% lit';
+
+const state = eclipseState(l);
+eclipsePanel.classList.toggle('lit', state !== null);
+eclipseText.className = state || '';
+if (state === 'solar') {
+eclipseText.textContent = 'Solar eclipse: the Moon blocks sunlight from part of the Earth';
+} else if (state === 'lunar') {
+eclipseText.textContent = 'Lunar eclipse: the Earth shadow falls on the Moon';
+} else if (Math.abs(wrap180(l)) < 6 || Math.abs(wrap180(l - 180)) < 6) {
+eclipseText.textContent = 'Lined up, but the Moon misses the shadow this time';
+} else {
+eclipseText.textContent = 'No eclipse at this point in the orbit';
+}
+
+const shown = Math.round(l) % 360;
+moonSlider.value = shown;
+moonVal.textContent = shown + '°';
+nodeVal.textContent = nodeDeg + '°';
+speedVal.textContent = speed + 'x';
+}
+
+function update(dt) {
+if (playing) {
+moonLongitude = (moonLongitude + dt * speed * 12) % 360;
+}
+earthMesh.rotation.y += dt * speed * 30 * DEG;
+placeMoon();
+updateReadouts();
+}
+
+// Controls
+playPauseBtn.addEventListener('click', () => {
+playing = !playing;
+playPauseBtn.textContent = playing ? 'Pause' : 'Play';
+});
+
+tiltToggleBtn.addEventListener('click', () => {
+tiltOn = !tiltOn;
+tiltToggleBtn.textContent = tiltOn ? 'Orbit Tilt: 5.1° ON' : 'Orbit Tilt: OFF (flat)';
+rebuildOrbit();
+});
+
+nodeSlider.addEventListener('input', (e) => {
+nodeDeg = Number(e.target.value);
+rebuildOrbit();
+});
+
+moonSlider.addEventListener('input', (e) => {
+moonLongitude = Number(e.target.value);
+});
+
+speedSlider.addEventListener('input', (e) => {
+speed = Number(e.target.value);
+});
+
+resetBtn.addEventListener('click', () => {
+moonLongitude = 0;
+nodeDeg = 40;
+nodeSlider.value = 40;
+tiltOn = true;
+tiltToggleBtn.textContent = 'Orbit Tilt: 5.1° ON';
+speed = 2;
+speedSlider.value = 2;
+playing = true;
+playPauseBtn.textContent = 'Pause';
+rebuildOrbit();
+});
+
+// Place the system when the student taps the reticle, with the Sun on the viewer's right
+const controller = renderer.xr.getController(0);
+controller.addEventListener('select', onSelect);
+scene.add(controller);
+
+function onSelect() {
+if (reticle.visible && !isPlaced) {
+const p = new THREE.Vector3();
+p.setFromMatrixPosition(reticle.matrix);
+systemGroup.position.copy(p);
+
+const dir = new THREE.Vector3();
+camera.getWorldDirection(dir);
+dir.y = 0;
+dir.normalize();
+const right = new THREE.Vector3(-dir.z, 0, dir.x);
+systemGroup.rotation.set(0, Math.atan2(-right.z, right.x), 0);
+
+systemGroup.visible = true;
+isPlaced = true;
+reticle.visible = false;
+promptBanner.textContent = 'Sunlight comes from the right. Press Play, or drag Moon Position.';
+}
+}
+
+// AR session
+startArBtn.addEventListener('click', async () => {
+try {
+const session = await navigator.xr.requestSession('immersive-ar', {
+requiredFeatures: ['hit-test'],
+optionalFeatures: ['dom-overlay'],
+domOverlay: { root: arOverlay }
+});
+renderer.xr.setReferenceSpaceType('local');
+await renderer.xr.setSession(session);
+landingScreen.style.display = 'none';
+arOverlay.style.display = 'flex';
+
+session.addEventListener('end', () => {
+hitTestSourceRequested = false;
+hitTestSource = null;
+isPlaced = false;
+systemGroup.visible = false;
+reticle.visible = false;
+lastTime = null;
+arOverlay.style.display = 'none';
+landingScreen.style.display = 'flex';
+promptBanner.textContent = 'Point camera at table to find a flat spot, then tap the ring.';
+});
+
+renderer.setAnimationLoop(render);
+} catch (err) {
+supportMsg.textContent = 'Could not start AR: ' + err.name + ' - ' + err.message;
+}
+});
+
+function render(timestamp, frame) {
+const dt = lastTime === null ? 0 : Math.min((timestamp - lastTime) / 1000, 0.1);
+lastTime = timestamp;
+
+if (frame && !isPlaced) {
+const referenceSpace = renderer.xr.getReferenceSpace();
+const session = renderer.xr.getSession();
+if (!hitTestSourceRequested) {
+session.requestReferenceSpace('viewer').then((viewerSpace) => {
+session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+hitTestSource = source;
+});
+});
+hitTestSourceRequested = true;
+}
+if (hitTestSource) {
+const results = frame.getHitTestResults(hitTestSource);
+if (results.length > 0) {
+const hit = results[0];
+reticle.visible = true;
+reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
+} else {
+reticle.visible = false;
+}
+}
+}
+
+if (isPlaced) update(dt);
+renderer.render(scene, camera);
+}
+
+// Support check on load
+if (navigator.xr) {
+navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
+if (!ok) supportMsg.textContent = 'AR is not available on this device. Use Android Chrome with ARCore.';
+}).catch(() => {});
+} else {
+supportMsg.textContent = 'AR is not available in this browser. Use Android Chrome with ARCore.';
+}
+
+rebuildOrbit();
+</script>
+</body>
+</html>
