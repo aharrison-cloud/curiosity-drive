@@ -116,6 +116,8 @@ background: #38bdf8;
 color: #0f172a;
 cursor: pointer;
 }
+
+body.text-hidden .ui-text { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -129,7 +131,7 @@ cursor: pointer;
 </head>
 <body>
 <div id="overlay">
-<div id="top-bar" class="card">
+<div id="top-bar" class="card ui-text">
 <div id="prompt-text">Tap Start AR to begin.</div>
 <div id="readout" style="display:none;"></div>
 <div id="status-line" style="display:none;">Balanced</div>
@@ -140,6 +142,7 @@ cursor: pointer;
 </div>
 
 <div id="controls" class="card">
+<button id="toggle-text-btn" class="secondary">Hide text</button>
 <button id="mode-btn">Switch to Pulley</button>
 
 <div class="control-row" id="distance-row">
@@ -169,6 +172,13 @@ cursor: pointer;
 </div>
 
 <script type="module">
+// Hide or show the explanatory text so the model is easier to see
+const toggleTextBtn = document.getElementById('toggle-text-btn');
+toggleTextBtn.addEventListener('click', () => {
+const hidden = document.body.classList.toggle('text-hidden');
+toggleTextBtn.textContent = hidden ? 'Show text' : 'Hide text';
+});
+
 import * as THREE from 'three';
 
 // DOM elements

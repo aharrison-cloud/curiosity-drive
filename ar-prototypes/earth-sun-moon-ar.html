@@ -151,6 +151,8 @@ width: 100%;
 height: 28px;
 accent-color: #06d6a0;
 }
+
+body.text-hidden .ui-text { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -175,14 +177,15 @@ accent-color: #06d6a0;
 <!-- WebXR DOM overlay -->
 <div id="ar-overlay">
 <div class="hud-top">
-<div id="prompt-banner">Point camera at table to find a flat spot.</div>
-<div id="status-panel">
+<div id="prompt-banner" class="ui-text">Point camera at table to find a flat spot.</div>
+<div id="status-panel" class="ui-text">
 <span id="day-counter">Day: 0.0</span>
 <span id="day-night-indicator" class="badge-day">Facing you: Day</span>
 </div>
 </div>
 
 <div id="controls-panel">
+<button id="toggle-text-btn" class="secondary">Hide text</button>
 <div class="btn-row">
 <button id="play-pause-btn" class="ctrl-btn">Pause</button>
 <button id="orbit-toggle-btn" class="ctrl-btn">Hide Moon Path</button>
@@ -208,6 +211,13 @@ accent-color: #06d6a0;
 </div>
 
 <script type="module">
+// Hide or show the explanatory text so the model is easier to see
+const toggleTextBtn = document.getElementById('toggle-text-btn');
+toggleTextBtn.addEventListener('click', () => {
+const hidden = document.body.classList.toggle('text-hidden');
+toggleTextBtn.textContent = hidden ? 'Show text' : 'Hide text';
+});
+
 import * as THREE from 'three';
 
 // UI elements

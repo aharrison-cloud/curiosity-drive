@@ -236,6 +236,8 @@ height: 28px;
 accent-color: #38bdf8;
 cursor: pointer;
 }
+
+body.text-hidden .ui-text { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -266,11 +268,12 @@ cursor: pointer;
 <span>|</span>
 <span id="temp-readout">-10°C</span>
 </div>
-<div id="prompt-banner">Point camera at table to find surface.</div>
-<div id="phase-banner">Melting</div>
+<div id="prompt-banner" class="ui-text">Point camera at table to find surface.</div>
+<div id="phase-banner" class="ui-text">Melting</div>
 </div>
 
 <div class="controls-panel">
+<button id="toggle-text-btn" class="secondary">Hide text</button>
 <div class="row">
 <button class="ctrl-btn active-state" id="btn-solid" data-temp="-10">Solid</button>
 <button class="ctrl-btn" id="btn-liquid" data-temp="25">Liquid</button>
@@ -291,6 +294,13 @@ cursor: pointer;
 </div>
 
 <script type="module">
+// Hide or show the explanatory text so the model is easier to see
+const toggleTextBtn = document.getElementById('toggle-text-btn');
+toggleTextBtn.addEventListener('click', () => {
+const hidden = document.body.classList.toggle('text-hidden');
+toggleTextBtn.textContent = hidden ? 'Show text' : 'Hide text';
+});
+
 import * as THREE from 'three';
 
 const landingScreen = document.getElementById('landing-screen');

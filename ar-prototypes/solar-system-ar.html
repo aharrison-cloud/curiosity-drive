@@ -146,6 +146,8 @@ color: #fde047;
 font-weight: bold;
 margin-top: 6px;
 }
+
+body.text-hidden .ui-text { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) and its addons as ES modules -->
@@ -168,13 +170,13 @@ margin-top: 6px;
 
 <div id="overlay" style="display: none;">
 <div>
-<div class="panel">
+<div class="panel ui-text">
 <div class="top-bar">
 <span class="badge" id="day-counter">Earth Days: 0</span>
 <span class="badge" id="day-night-readout">Jeju Spot: Daylight</span>
 <span class="badge" id="scale-readout">Scale: Relative Size Mode</span>
 </div>
-<div id="sun-note">Note: The Sun is shown as a fixed glowing ball (not to scale).</div>
+<div id="sun-note" class="ui-text">Note: The Sun is shown as a fixed glowing ball (not to scale).</div>
 
 <div id="planet-card">
 <div id="planet-card-header">
@@ -192,11 +194,12 @@ margin-top: 6px;
 </div>
 
 <div>
-<div class="panel" id="hint-banner">
+<div class="panel ui-text" id="hint-banner">
 Move your device slowly to scan the table, then tap the ring to place the Solar System.
 </div>
 
 <div class="panel" style="margin-top: 8px;">
+<button id="toggle-text-btn" class="secondary">Hide text</button>
 <div class="controls-grid">
 <button id="play-pause-btn">Pause</button>
 <button id="scale-mode-btn" class="active-mode">Mode: Relative Size</button>
@@ -220,6 +223,13 @@ Move your device slowly to scan the table, then tap the ring to place the Solar 
 </div>
 
 <script type="module">
+// Hide or show the explanatory text so the model is easier to see
+const toggleTextBtn = document.getElementById('toggle-text-btn');
+toggleTextBtn.addEventListener('click', () => {
+const hidden = document.body.classList.toggle('text-hidden');
+toggleTextBtn.textContent = hidden ? 'Show text' : 'Hide text';
+});
+
 import * as THREE from "three";
 
 // Standard textbook reference values (not checked against a live database)
