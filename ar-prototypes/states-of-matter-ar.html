@@ -238,6 +238,7 @@ cursor: pointer;
 }
 
 body.text-hidden .ui-text { display: none !important; }
+
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -262,6 +263,7 @@ body.text-hidden .ui-text { display: none !important; }
 
 <!-- WebXR DOM overlay: these controls stay on top of the camera view -->
 <div id="ar-overlay">
+<button id="toggle-text-btn" class="secondary" style="position: fixed; top: 12px; right: 12px; z-index: 30; pointer-events: auto;">Hide text</button>
 <div class="top-hud">
 <div class="status-card">
 <span id="state-readout">State: Solid</span>
@@ -273,7 +275,6 @@ body.text-hidden .ui-text { display: none !important; }
 </div>
 
 <div class="controls-panel">
-<button id="toggle-text-btn" class="secondary">Hide text</button>
 <div class="row">
 <button class="ctrl-btn active-state" id="btn-solid" data-temp="-10">Solid</button>
 <button class="ctrl-btn" id="btn-liquid" data-temp="25">Liquid</button>

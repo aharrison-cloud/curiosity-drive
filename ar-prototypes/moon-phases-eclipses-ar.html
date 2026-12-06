@@ -158,6 +158,8 @@ body.text-hidden .ui-text { display: none !important; }
 #controls-panel { pointer-events: auto; }
 #eclipse-panel { background: rgba(11, 15, 25, 0.75); padding: 8px 14px; border-radius: 10px; font-size: 18px; text-align: center; max-width: 92%; }
 #eclipse-text.solar, #eclipse-text.lunar { color: #fde047; font-weight: bold; }
+
+body.text-hidden .ui-controls { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -181,6 +183,7 @@ body.text-hidden .ui-text { display: none !important; }
 
 <!-- WebXR DOM overlay -->
 <div id="ar-overlay">
+<button id="toggle-text-btn" class="secondary" style="position: fixed; top: 12px; right: 12px; z-index: 30; pointer-events: auto;">Hide text</button>
 <div class="hud-top">
 <div id="prompt-banner" class="ui-text">Point camera at table to find a flat spot, then tap the ring.</div>
 <div id="status-panel" class="ui-text">
@@ -192,8 +195,7 @@ body.text-hidden .ui-text { display: none !important; }
 </div>
 </div>
 
-<div id="controls-panel">
-<button id="toggle-text-btn" class="secondary">Hide text</button>
+<div class="ui-controls" id="controls-panel">
 <div class="btn-row">
 <button id="play-pause-btn" class="ctrl-btn">Pause</button>
 <button id="tilt-toggle-btn" class="ctrl-btn">Orbit Tilt: 5.1° ON</button>

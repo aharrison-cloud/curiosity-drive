@@ -153,6 +153,8 @@ accent-color: #06d6a0;
 }
 
 body.text-hidden .ui-text { display: none !important; }
+
+body.text-hidden .ui-controls { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) as an ES module -->
@@ -176,6 +178,7 @@ body.text-hidden .ui-text { display: none !important; }
 
 <!-- WebXR DOM overlay -->
 <div id="ar-overlay">
+<button id="toggle-text-btn" class="secondary" style="position: fixed; top: 12px; right: 12px; z-index: 30; pointer-events: auto;">Hide text</button>
 <div class="hud-top">
 <div id="prompt-banner" class="ui-text">Point camera at table to find a flat spot.</div>
 <div id="status-panel" class="ui-text">
@@ -184,8 +187,7 @@ body.text-hidden .ui-text { display: none !important; }
 </div>
 </div>
 
-<div id="controls-panel">
-<button id="toggle-text-btn" class="secondary">Hide text</button>
+<div class="ui-controls" id="controls-panel">
 <div class="btn-row">
 <button id="play-pause-btn" class="ctrl-btn">Pause</button>
 <button id="orbit-toggle-btn" class="ctrl-btn">Hide Moon Path</button>

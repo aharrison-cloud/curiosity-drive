@@ -148,6 +148,8 @@ margin-top: 6px;
 }
 
 body.text-hidden .ui-text { display: none !important; }
+
+body.text-hidden .ui-controls { display: none !important; }
 </style>
 
 <!-- Loads three.js r160 (3D rendering library) and its addons as ES modules -->
@@ -169,6 +171,7 @@ body.text-hidden .ui-text { display: none !important; }
 </div>
 
 <div id="overlay" style="display: none;">
+<button id="toggle-text-btn" class="secondary" style="position: fixed; top: 12px; right: 12px; z-index: 30; pointer-events: auto;">Hide text</button>
 <div>
 <div class="panel ui-text">
 <div class="top-bar">
@@ -198,8 +201,7 @@ body.text-hidden .ui-text { display: none !important; }
 Move your device slowly to scan the table, then tap the ring to place the Solar System.
 </div>
 
-<div class="panel" style="margin-top: 8px;">
-<button id="toggle-text-btn" class="secondary">Hide text</button>
+<div class="ui-controls panel" style="margin-top: 8px;">
 <div class="controls-grid">
 <button id="play-pause-btn">Pause</button>
 <button id="scale-mode-btn" class="active-mode">Mode: Relative Size</button>
@@ -332,7 +334,7 @@ const TEXTURE_FILES = {
 "Jupiter": "jupiter.jpg", "Saturn": "saturn.jpg", "Uranus": "uranus.jpg", "Neptune": "neptune.jpg"
 };
 const BASE_EARTH_RADIUS_M = 0.011; // Earth radius 1.1 cm at table size 1.0
-const SUN_RADIUS_RELATIVE_M = 0.16; // Sun ball in Relative Size mode: wider than Jupiter, still not to scale
+const SUN_RADIUS_RELATIVE_M = 0.12; // Sun ball in Relative Size mode: wider than Jupiter, still not to scale
 const SUN_RADIUS_DISTANCE_M = 0.05; // Smaller Sun ball in Log Distance mode
 const CLOSE_UP_RADIUS_M = 0.12; // Planet size when zoomed in for a close look
 const MAX_TABLE_RADIUS_M = 0.62; // Outer orbit at table size 1.0
@@ -443,9 +445,17 @@ return MIN_ORBIT_RADIUS_M + t * (MAX_TABLE_RADIUS_M - MIN_ORBIT_RADIUS_M);
 }
 
 // Evenly spaced orbits for Relative Size mode so the giant planets do not overlap
+// Each orbit sits far enough from the one inside it to clear both planets' radii
+const EVEN_ORBIT_RADII_M = (() => {
+const radii = PLANET_DATA.map((p) => BASE_EARTH_RADIUS_M * Math.sqrt(p.diameterKm / EARTH_DIAMETER_KM));
+const out = [MIN_ORBIT_RADIUS_M + 0.02];
+for (let i = 1; i < radii.length; i++) {
+out.push(out[i - 1] + 1.15 * (radii[i - 1] + radii[i]) + 0.01);
+}
+return out;
+})();
 function getEvenOrbitRadiusM(index) {
-const step = (MAX_TABLE_RADIUS_M - (MIN_ORBIT_RADIUS_M + 0.02)) / (PLANET_DATA.length - 1);
-return MIN_ORBIT_RADIUS_M + 0.02 + index * step;
+return EVEN_ORBIT_RADII_M[index];
 }
 
 // Build planets, orbit rings and the Moon
@@ -481,7 +491,8 @@ orbitHolder.add(tiltGroup);
 
 // Size of each planet relative to Earth
 const trueRatio = data.diameterKm / EARTH_DIAMETER_KM;
-const relativeRadiusM = BASE_EARTH_RADIUS_M * trueRatio;
+// Square-root squash so the giants fit between orbits; Jupiter is about 3.4 times Earth width, not 11
+const relativeRadiusM = BASE_EARTH_RADIUS_M * Math.sqrt(trueRatio);
 // Compressed radius for Log Distance mode so small planets stay visible and tappable
 const distanceModeRadiusM = Math.max(0.0085, Math.min(0.026, BASE_EARTH_RADIUS_M * Math.pow(trueRatio, 0.35)));
 
@@ -578,8 +589,8 @@ moonMesh.position.set(planetR * 2.4 + 0.008, 0, 0);
 });
 
 if (scaleMode === "relative") {
-scaleReadout.textContent = "Scale: Relative Size (true planet ratios)";
-sunNote.textContent = "Sun and orbit gaps are NOT to scale. Planet sizes match Earth's ratio.";
+scaleReadout.textContent = "Scale: Relative Size (planets squashed to fit)";
+sunNote.textContent = "Sun, orbit gaps and planet sizes are NOT to scale. Planets are squashed to fit.";
 } else {
 // Average centimetres-to-million-km readout across the table span at current size
 const tableSpanCm = MAX_TABLE_RADIUS_M * systemScale * 100;
@@ -706,7 +717,7 @@ cardNote.textContent = "The Moon orbits Earth once every 27.3 days.";
 cardDistance.textContent = `Average Distance from Sun: ${info.distanceMillionKm} million km (${info.distanceAU} AU)`;
 cardNote.textContent =
 scaleMode === "relative"
-? "In Relative Size mode, planet sizes match their true ratio to Earth."
+? "In Relative Size mode, planets are squashed so they fit between orbits. Jupiter is about 3.4 times Earth width, not 11."
 : "In Log Distance mode, orbit distances are compressed to fit the table.";
 }
 
